@@ -459,7 +459,7 @@ function DiagramLightbox({
           initialFocus={popupRef}
           aria-label="Diagram full size"
           onKeyDown={onKeyDown}
-          className="mermaid-lightbox-dialog overlay-popup @container fixed inset-x-[8px] top-[calc(var(--desktop-titlebar-height,0px)+8px)] bottom-[8px] z-50 flex flex-col overflow-hidden rounded-xl border border-edge bg-canvas shadow-dialog outline-none sm:inset-x-[24px] sm:top-[calc(var(--desktop-titlebar-height,0px)+24px)] sm:bottom-[24px]"
+          className="mermaid-lightbox-dialog overlay-popup @container fixed inset-x-[8px] top-[calc(var(--desktop-chrome-height,0px)+8px)] bottom-[8px] z-50 flex flex-col overflow-hidden rounded-xl border border-edge bg-canvas shadow-dialog outline-none sm:inset-x-[24px] sm:top-[calc(var(--desktop-chrome-height,0px)+24px)] sm:bottom-[24px]"
         >
           {/* Insets and padding are in px so large text leaves the drawing most of the window.
               Narrow, the name and Close share the top row and the view controls wrap below them. */}

@@ -33,6 +33,7 @@ import {
 } from "../../shared/utils/atlasIndex.ts";
 import type { ChatLayout } from "../../shared/utils/chatLayout.ts";
 import { CHAT_SETUP_PROMPT } from "../../shared/utils/chatPrompt.ts";
+import { desktop } from "../../shared/utils/desktop.ts";
 import {
   cardSelector,
   focusFirstSoon,
@@ -2171,10 +2172,17 @@ function GraphCanvas({
           </ViewportPortal>
         </ReactFlow>
       </div>
-      {/* Top-left aligned controls; notices sit to their right on wide canvases and wrap below on narrow ones. */}
+      {/* Top-left aligned controls; notices sit to their right on wide canvases and wrap below on narrow ones.
+          On Windows/Linux desktop when Chat is not docked, reserve right padding for the 172 px floating window controls. */}
       <div
         ref={topChromeRef}
-        className="pointer-events-none absolute inset-x-[12px] top-[12px] z-10 flex flex-wrap items-start justify-start gap-[8px]"
+        className={`pointer-events-none absolute inset-x-[12px] top-[12px] z-10 flex flex-wrap items-start justify-start gap-[8px] ${
+          desktop &&
+          desktop.platform !== "macos" &&
+          !(chatVisible && chatLayout.presentation === "docked")
+            ? "pr-[180px]"
+            : ""
+        }`}
       >
         <div
           className={`pointer-events-auto max-w-full shrink-0 transition-opacity duration-(--dur-base) ${

@@ -26,12 +26,12 @@ function Glyph({ children }: { children: ReactNode }) {
 }
 
 const BUTTON =
-  "grid h-full w-[46px] shrink-0 place-items-center text-ink-secondary transition-colors duration-(--dur-fast) hover:bg-surface-elevated hover:text-ink-primary focus-visible:bg-surface-elevated focus-visible:text-ink-primary focus-visible:outline-none";
+  "grid h-[32px] w-[44px] place-items-center text-ink-secondary transition-colors duration-(--dur-fast) hover:bg-surface-elevated hover:text-ink-primary focus-visible:bg-surface-elevated focus-visible:text-ink-primary focus-visible:outline-none";
 
 function Controls({ bridge }: { bridge: DesktopBridge }) {
   const maximized = useDesktopMaximized();
   // A double press maximizes, as on a native title bar; a single press moves the window.
-  const onBarDown = (event: MouseEvent<HTMLDivElement>) => {
+  const onGripDown = (event: MouseEvent<HTMLDivElement>) => {
     if (event.button !== 0) return;
     event.preventDefault();
     run(event.detail >= 2 ? bridge.toggleMaximize : bridge.startDragging);
@@ -40,16 +40,18 @@ function Controls({ bridge }: { bridge: DesktopBridge }) {
   return (
     <div
       data-desktop-chrome=""
-      className="fixed inset-x-0 top-0 z-[60] flex h-[32px] items-stretch border-b border-hairline bg-canvas select-none"
+      className="fixed top-0 right-0 z-[60] flex h-[32px] items-stretch overflow-hidden bg-transparent select-none"
     >
       <div
         aria-hidden="true"
         title="Drag to move. Double-click to maximize."
-        className="flex min-w-0 flex-1 cursor-default items-center px-3"
-        onMouseDown={onBarDown}
+        className="group grid w-[40px] cursor-default place-items-center"
+        onMouseDown={onGripDown}
       >
-        <span className="truncate font-display text-[12px] font-medium tracking-[0.01em] text-ink-secondary">
-          Skill Atlas
+        <span className="grid grid-cols-3 gap-[3px] opacity-60 transition-opacity duration-(--dur-fast) group-hover:opacity-100">
+          {Array.from({ length: 6 }, (_, dot) => (
+            <span key={dot} className="size-[2px] rounded-full bg-ink-muted" />
+          ))}
         </span>
       </div>
       <button
