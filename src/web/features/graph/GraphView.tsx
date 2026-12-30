@@ -2180,7 +2180,7 @@ function GraphCanvas({
           desktop &&
           desktop.platform !== "macos" &&
           !(chatVisible && chatLayout.presentation === "docked")
-            ? "pr-[180px]"
+            ? "pr-[172px]"
             : ""
         }`}
       >

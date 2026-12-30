@@ -5,6 +5,7 @@ import { focusOrder, nextFocusStep } from "../features/graph/focusOrder.ts";
 import { GraphView, MobileMapNotice } from "../features/graph/GraphView.tsx";
 import { notePointerMove, requestFocusClearFocus } from "../features/graph/hoverGuard.ts";
 import { OverviewPanel } from "../features/overview/OverviewPanel.tsx";
+import { reportError } from "../shared/api/report.ts";
 import { useAtlas } from "../shared/hooks/useAtlas.ts";
 import { useFocusRescue } from "../shared/hooks/useFocusRescue.ts";
 import { useOnChange } from "../shared/hooks/useOnChange.ts";
@@ -95,7 +96,7 @@ function ResizeHandle() {
   );
 }
 
-function ChatDockedResizeHandle({ layout }: { layout: ChatLayout }) {
+function ChatDockedResizeHandle({ layout, lowered }: { layout: ChatLayout; lowered: boolean }) {
   const setChatDockedWidth = useUi((state) => state.setChatDockedWidth);
   const toggleChatDockedWide = useUi((state) => state.toggleChatDockedWide);
   const chatRailResized = useUi((state) => state.chatRailResized);
@@ -148,7 +149,9 @@ function ChatDockedResizeHandle({ layout }: { layout: ChatLayout }) {
       aria-valuenow={layout.width}
       tabIndex={0}
       title="Drag to resize. Double-click to switch between compact and wide."
-      className="group absolute inset-y-0 right-full z-20 hidden w-2.5 cursor-col-resize touch-none focus-visible:outline-none md:block"
+      className={`group absolute right-full z-20 hidden w-2.5 cursor-col-resize touch-none focus-visible:outline-none md:block ${
+        lowered ? "top-[32px] bottom-0" : "inset-y-0"
+      }`}
       onPointerDown={onPointerDown}
       onPointerMove={onPointerMove}
       onPointerUp={finishDrag}
@@ -156,7 +159,11 @@ function ChatDockedResizeHandle({ layout }: { layout: ChatLayout }) {
       onDoubleClick={() => toggleChatDockedWide(layout.maxW)}
       onKeyDown={onKeyDown}
     >
-      <span className="absolute inset-y-0 right-0 w-px bg-transparent transition-[width,background-color] duration-(--dur-base) group-hover:bg-control-edge group-focus-visible:w-[3px] group-focus-visible:bg-ink-primary group-active:w-[2px] group-active:bg-ink-primary" />
+      <span
+        className={`absolute right-0 bottom-0 w-px bg-transparent transition-[width,background-color] duration-(--dur-base) group-hover:bg-control-edge group-focus-visible:w-[3px] group-focus-visible:bg-ink-primary group-active:w-[2px] group-active:bg-ink-primary ${
+          lowered ? "top-[12px]" : "top-0"
+        }`}
+      />
     </div>
   );
 }
@@ -191,14 +198,15 @@ function ChatRail({
   });
   if (!mounted || !ChatPanel) return null;
   const width = open ? layout.width : docked.width;
+  const loweredBridge = desktop && desktop.platform !== "macos" ? desktop : null;
   return (
     <div
       data-phase={phase}
       data-width-animate={chatWidthAnimating}
       inert={!open || undefined}
-      className={`chat-rail relative flex h-full w-(--chat-width) shrink-0 border-l border-hairline bg-surface ${
-        swapped ? "content-fade" : ""
-      }`}
+      className={`chat-rail relative flex h-full w-(--chat-width) shrink-0 ${
+        loweredBridge ? "flex-col bg-canvas" : "border-l border-hairline bg-surface"
+      } ${swapped ? "content-fade" : ""}`}
       style={{ "--chat-width": `${width}px` } as CSSProperties}
       onTransitionEnd={(event) => {
         if (event.target === event.currentTarget && event.propertyName === "width") {
@@ -206,8 +214,28 @@ function ChatRail({
         }
       }}
     >
-      {open ? <ChatDockedResizeHandle layout={layout} /> : null}
-      <div className="min-w-0 flex-1 overflow-clip">
+      {open ? <ChatDockedResizeHandle layout={layout} lowered={loweredBridge !== null} /> : null}
+      {loweredBridge ? (
+        <div
+          aria-hidden="true"
+          title="Drag to move. Double-click to maximize."
+          className="h-[32px] shrink-0 cursor-default bg-canvas select-none"
+          onMouseDown={(event) => {
+            if (event.button !== 0) return;
+            event.preventDefault();
+            (event.detail >= 2
+              ? loweredBridge.toggleMaximize
+              : loweredBridge.startDragging)().catch((error: unknown) =>
+              reportError("desktop-window", error),
+            );
+          }}
+        />
+      ) : null}
+      <div
+        className={`min-h-0 min-w-0 flex-1 overflow-clip ${
+          loweredBridge ? "rounded-tl-xl border-t border-l border-hairline bg-surface" : ""
+        }`}
+      >
         <div className="chat-rail-body flex h-full flex-col">
           <ChatPanel index={index} layout={layout} presentation="docked" />
         </div>
