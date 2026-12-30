@@ -350,7 +350,7 @@ export function SetupCard({ index }: { index: AtlasIndex }) {
                 onClick={() => openPreferences("agent")}
               >
                 <Plug size={13} aria-hidden />
-                {desktop ? "Connect agents & CLI…" : "Agent setup…"}
+                CLI &amp; external agents…
               </button>
             </div>
             <Fold open={looking} id="setup-card-looked">

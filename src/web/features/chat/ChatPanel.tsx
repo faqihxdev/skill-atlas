@@ -1025,12 +1025,9 @@ export function ChatPanel({
   const desktopHeader = isDesktop ? (
     <header className="flex shrink-0 items-center gap-1.5 border-b border-hairline px-[12px] py-[8px]">
       <MessageSquare size={15} aria-hidden className="shrink-0 text-ink-secondary" />
-      <div className="mr-auto flex min-w-0 items-center gap-1">
-        <h2 className="shrink-0 font-display text-[0.875rem] font-semibold text-ink-primary">
-          Chat
-        </h2>
-        <AgentPicker info={agentInfo} busy={streaming} />
-      </div>
+      <h2 className="mr-auto shrink-0 font-display text-[0.875rem] font-semibold text-ink-primary">
+        Chat
+      </h2>
       {displayMessages.length > 0 ? (
         <IconButton label="New chat" side="bottom" size="sm" onClick={() => clear()}>
           <SquarePen size={14} aria-hidden />
@@ -1206,12 +1203,6 @@ export function ChatPanel({
       ) : null}
 
       <div className="shrink-0 border-t border-hairline px-[12px] py-[10px]">
-        {isDesktop ? null : (
-          // A short landscape sheet keeps its height for the conversation; Preferences still switches.
-          <div className="-mt-1 mb-1 flex empty:hidden [@media(max-height:499px)]:hidden">
-            <AgentPicker info={agentInfo} busy={streaming} />
-          </div>
-        )}
         <Fold open={queuedText !== null}>
           {displayQueued ? (
             <div
@@ -1248,80 +1239,110 @@ export function ChatPanel({
               <span className="truncate">Viewing {contextLabel}</span>
             </div>
           ) : null}
-          <div className="flex items-end gap-2 px-2.5 py-1.5">
-            <label className="flex min-w-0 flex-1 cursor-text">
-              <textarea
-                ref={attachInput}
-                data-chat-input
-                rows={1}
-                aria-label={`Message ${agentLabel ?? "the agent"} about your setup`}
-                readOnly={noAgent}
-                aria-disabled={noAgent || undefined}
-                aria-describedby={noAgent ? NO_AGENT_REASON_ID : undefined}
-                placeholder={
-                  noAgent
-                    ? "Install an agent CLI to chat"
-                    : streaming
-                      ? queuedText
-                        ? "Add to queued follow-up…"
-                        : "Queue a follow-up…"
-                      : displayMessages.length > 0
-                        ? "Ask a follow-up…"
-                        : isDesktop || !agentLabel
-                          ? "Ask about your setup…"
-                          : `Ask ${agentLabel}…`
-                }
-                value={draft}
-                onChange={(event) => {
-                  setDraft(event.target.value);
-                  syncComposerHeight(event.currentTarget);
-                }}
-                onKeyDown={onKeyDown}
-                className={`scroll-none max-h-[min(7rem,144px)] min-h-[32px] w-full resize-none bg-transparent py-[5px] text-[0.875rem] leading-snug text-ink-primary outline-none placeholder:text-ink-muted touch:min-h-[44px] touch:py-[11px] [@media(max-height:499px)]:max-h-[72px] ${
-                  draft === "" ? "overflow-hidden placeholder:truncate" : ""
-                }`}
-              />
-            </label>
-            {streaming ? (
-              <span className="flex shrink-0 items-center gap-1">
-                {canSend ? (
-                  <button
-                    type="button"
-                    aria-label={queuedText ? "Add to queued follow-up" : "Queue follow-up"}
-                    className="pressable inline-flex size-[min(2rem,40px)] shrink-0 items-center justify-center rounded-md bg-ink-primary text-canvas hover:opacity-88 touch:size-[44px]"
-                    onClick={submit}
-                  >
-                    <ArrowUp size={15} aria-hidden />
-                  </button>
-                ) : null}
-                <IconButton
-                  label="Stop"
-                  keys="Esc"
-                  side="top"
-                  className="size-[min(2rem,40px)] shrink-0 border border-control-edge bg-surface-elevated text-ink-primary hover:border-ink-primary touch:size-[44px]"
-                  onClick={() => {
-                    stop();
-                    inputRef.current?.focus({ preventScroll: true });
+          {/* Short landscape mobile sheets collapse to one row so the conversation keeps its height; Preferences still switches agents. */}
+          <div
+            className={
+              isDesktop
+                ? undefined
+                : "[@media(max-height:499px)]:flex [@media(max-height:499px)]:items-end [@media(max-height:499px)]:gap-2 [@media(max-height:499px)]:px-2.5 [@media(max-height:499px)]:py-1.5"
+            }
+          >
+            <div
+              className={`px-2.5 pt-2 pb-1 ${
+                isDesktop
+                  ? ""
+                  : "[@media(max-height:499px)]:min-w-0 [@media(max-height:499px)]:flex-1 [@media(max-height:499px)]:p-0"
+              }`}
+            >
+              <label className="flex min-w-0 cursor-text">
+                <textarea
+                  ref={attachInput}
+                  data-chat-input
+                  rows={1}
+                  aria-label={`Message ${agentLabel ?? "the agent"} about your setup`}
+                  readOnly={noAgent}
+                  aria-disabled={noAgent || undefined}
+                  aria-describedby={noAgent ? NO_AGENT_REASON_ID : undefined}
+                  placeholder={
+                    noAgent
+                      ? "Install an agent CLI to chat"
+                      : streaming
+                        ? queuedText
+                          ? "Add to queued follow-up…"
+                          : "Queue a follow-up…"
+                        : displayMessages.length > 0
+                          ? "Ask a follow-up…"
+                          : isDesktop || !agentLabel
+                            ? "Ask about your setup…"
+                            : `Ask ${agentLabel}…`
+                  }
+                  value={draft}
+                  onChange={(event) => {
+                    setDraft(event.target.value);
+                    syncComposerHeight(event.currentTarget);
                   }}
-                >
-                  <Square size={12} aria-hidden className="fill-current" />
-                </IconButton>
-              </span>
-            ) : (
-              <button
-                type="button"
-                aria-label="Send message"
-                disabled={!canSend}
-                className={`pressable inline-flex size-[min(2rem,40px)] shrink-0 items-center justify-center rounded-md touch:size-[44px] ${
-                  canSend
-                    ? "bg-ink-primary text-canvas hover:opacity-88"
-                    : "cursor-default border border-edge bg-surface-elevated text-ink-muted"
+                  onKeyDown={onKeyDown}
+                  className={`scroll-none max-h-[min(7rem,144px)] min-h-[28px] w-full resize-none bg-transparent py-[2px] text-[0.875rem] leading-snug text-ink-primary outline-none placeholder:text-ink-muted touch:min-h-[36px] touch:py-[6px] [@media(max-height:499px)]:max-h-[64px] ${
+                    draft === "" ? "overflow-hidden placeholder:truncate" : ""
+                  }`}
+                />
+              </label>
+            </div>
+            <div
+              className={`flex items-center justify-between gap-2 px-1.5 pb-1.5 ${
+                isDesktop
+                  ? ""
+                  : "[@media(max-height:499px)]:shrink-0 [@media(max-height:499px)]:p-0"
+              }`}
+            >
+              <div
+                className={`flex min-w-0 items-center ${
+                  isDesktop ? "" : "[@media(max-height:499px)]:hidden"
                 }`}
-                onClick={submit}
               >
-                <ArrowUp size={15} aria-hidden />
-              </button>
-            )}
+                <AgentPicker info={agentInfo} busy={streaming} side="top" />
+              </div>
+              {streaming ? (
+                <span className="ml-auto flex shrink-0 items-center gap-1">
+                  {canSend ? (
+                    <button
+                      type="button"
+                      aria-label={queuedText ? "Add to queued follow-up" : "Queue follow-up"}
+                      className="pressable inline-flex size-[min(2rem,40px)] shrink-0 items-center justify-center rounded-md bg-ink-primary text-canvas hover:opacity-88 touch:size-[44px]"
+                      onClick={submit}
+                    >
+                      <ArrowUp size={15} aria-hidden />
+                    </button>
+                  ) : null}
+                  <IconButton
+                    label="Stop"
+                    keys="Esc"
+                    side="top"
+                    className="size-[min(2rem,40px)] shrink-0 border border-control-edge bg-surface-elevated text-ink-primary hover:border-ink-primary touch:size-[44px]"
+                    onClick={() => {
+                      stop();
+                      inputRef.current?.focus({ preventScroll: true });
+                    }}
+                  >
+                    <Square size={12} aria-hidden className="fill-current" />
+                  </IconButton>
+                </span>
+              ) : (
+                <button
+                  type="button"
+                  aria-label="Send message"
+                  disabled={!canSend}
+                  className={`pressable ml-auto inline-flex size-[min(2rem,40px)] shrink-0 items-center justify-center rounded-md touch:size-[44px] ${
+                    canSend
+                      ? "bg-ink-primary text-canvas hover:opacity-88"
+                      : "cursor-default border border-edge bg-surface-elevated text-ink-muted"
+                  }`}
+                  onClick={submit}
+                >
+                  <ArrowUp size={15} aria-hidden />
+                </button>
+              )}
+            </div>
           </div>
         </div>
         {tooLong ? (

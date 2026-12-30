@@ -1054,7 +1054,7 @@ const JOURNEYS: Journey[] = [
         async () => (await page.locator(".atlas-edge[data-active]").count()) > 0,
         "hovering alpha draws active links",
       );
-      await page.waitForTimeout(360);
+      await page.waitForTimeout(560);
       await page.mouse.move(4, 4);
       const retractingOnLeave = await page
         .locator('.atlas-edge-retract[data-retracting="true"]')
@@ -1065,14 +1065,14 @@ const JOURNEYS: Journey[] = [
       );
       await app.until(
         async () => (await page.locator(".atlas-edge, .atlas-port").count()) === 0,
-        "retracting links and dots unmount cleanly after 160 ms",
+        "retracting links and dots unmount cleanly after 240 ms",
       );
       await card(page, "skill:alpha").hover();
       await app.until(
         async () => (await page.locator(".atlas-edge[data-active]").count()) > 0,
         "re-hovering alpha draws links again",
       );
-      await page.waitForTimeout(360);
+      await page.waitForTimeout(560);
       await card(page, "skill:beta").hover();
       const activeAfterSwitch = await page.locator(".atlas-edge[data-active]").count();
       check(
@@ -4447,16 +4447,23 @@ const JOURNEYS: Journey[] = [
       await page.keyboard.press("Control+,");
       const prefs = page.getByRole("dialog", { name: "Preferences" });
       await prefs.waitFor();
-      // Connect external agents & CLI PATH from Preferences (issue #9).
+      // Optional CLI & external agents section: Add to PATH is top-level, skill installer starts collapsed.
       const agentSection = prefs.locator('[data-prefs-section="agent"]');
       await agentSection.waitFor();
-      await agentSection.getByRole("button", { name: "Connect all found" }).click();
-      await agentSection.locator('[data-connect-agent="claude"]').getByText("Connected").waitFor();
+      await agentSection.scrollIntoViewIfNeeded();
       await agentSection
         .locator("[data-cli-path-card]")
         .getByRole("button", { name: "Add to PATH" })
         .click();
       await agentSection.locator("[data-cli-path-card]").getByText("Ready in terminals").waitFor();
+      const skillsToggle = agentSection.locator("[data-connect-skills-toggle]");
+      check(
+        (await skillsToggle.getAttribute("aria-expanded")) === "false",
+        "reusable skill installer starts collapsed by default",
+      );
+      await skillsToggle.click();
+      await agentSection.getByRole("button", { name: "Connect all found" }).click();
+      await agentSection.locator('[data-connect-agent="claude"]').getByText("Connected").waitFor();
 
       const desktopSection = prefs.locator('[data-prefs-section="desktop"]');
       await desktopSection.waitFor();

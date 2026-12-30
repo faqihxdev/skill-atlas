@@ -79,8 +79,10 @@
   --stagger-lane: 70ms;
   --stagger-row: 14ms;
   /* Signal that runs outside the scale: steady drift of dashes along a diagram arrow
-     (24 px at 20 px/s). */
+     (24 px at 20 px/s), and the map's connecting link draw/retract choreography. */
   --dur-flow: 1.2s;
+  --dur-link-draw: 520ms;
+  --dur-link-retract: 240ms;
   --default-transition-duration: var(--dur-base);
   --default-transition-timing-function: var(--ease-out-soft);
 }
@@ -903,7 +905,7 @@
 .atlas-port {
   fill: var(--port-color, var(--color-ink-primary));
   opacity: 0;
-  transition: opacity var(--dur-base) var(--ease-out-soft);
+  transition: opacity var(--dur-link-retract) var(--ease-out-soft);
 }
 
 .atlas-port[data-active="true"] {
@@ -926,7 +928,7 @@
   stroke-width: 1.6;
   stroke-dasharray: 1.02 1.02;
   stroke-dashoffset: 0;
-  transition: stroke-dashoffset var(--dur-slow) var(--ease-out-soft);
+  transition: stroke-dashoffset var(--dur-link-draw) var(--ease-out-soft);
   @starting-style {
     stroke-dashoffset: 1.02;
   }
@@ -939,7 +941,7 @@
 
 .atlas-edge-retract {
   stroke-dashoffset: 1.02;
-  transition: stroke-dashoffset var(--dur-base) var(--ease-out-soft);
+  transition: stroke-dashoffset var(--dur-link-retract) var(--ease-out-soft);
 }
 
 /* Links stand where the cards will come to rest, so while the map glides to a new layout they
@@ -2204,7 +2206,7 @@
    a strip above the page. Browsers never set data-desktop. */
 :root[data-desktop="windows"],
 :root[data-desktop="linux"] {
-  --desktop-controls-width: 10.75rem;
+  --desktop-controls-width: 172px;
 }
 :root[data-desktop] [data-chat-mode="docked"] > header {
   padding-right: calc(12px + var(--desktop-controls-width, 0px));

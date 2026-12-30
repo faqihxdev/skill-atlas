@@ -4,6 +4,8 @@ import { describe, expect, it } from "vitest";
 import {
   DUR_BASE,
   DUR_FAST,
+  DUR_LINK_DRAW,
+  DUR_LINK_RETRACT,
   DUR_MID,
   DUR_SLOW,
   EASE_OUT_SOFT,
@@ -304,6 +306,8 @@ describe("motion tokens", () => {
       base: token("dur-base"),
       mid: token("dur-mid"),
       slow: token("dur-slow"),
+      linkDraw: token("dur-link-draw"),
+      linkRetract: token("dur-link-retract"),
       staggerLane: token("stagger-lane"),
       staggerRow: token("stagger-row"),
     }).toEqual({
@@ -311,6 +315,8 @@ describe("motion tokens", () => {
       base: `${DUR_BASE}ms`,
       mid: `${DUR_MID}ms`,
       slow: `${DUR_SLOW}ms`,
+      linkDraw: `${DUR_LINK_DRAW}ms`,
+      linkRetract: `${DUR_LINK_RETRACT}ms`,
       staggerLane: `${STAGGER_LANE}ms`,
       staggerRow: `${STAGGER_ROW}ms`,
     });

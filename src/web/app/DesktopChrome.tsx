@@ -40,7 +40,7 @@ function Controls({ bridge }: { bridge: DesktopBridge }) {
   return (
     <div
       data-desktop-chrome=""
-      className="fixed top-0 right-0 z-[60] flex h-[32px] items-stretch overflow-hidden rounded-bl-lg border-b border-l border-hairline bg-canvas select-none"
+      className="fixed top-0 right-0 z-[60] flex h-[32px] items-stretch overflow-hidden bg-transparent select-none"
     >
       <div
         aria-hidden="true"

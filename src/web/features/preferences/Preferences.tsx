@@ -111,8 +111,8 @@ type NavSectionId = Exclude<PreferencesSection, "looked">;
 
 function navSectionFor(section: PreferencesSection | null): NavSectionId {
   if (section === "looked") return "looks";
-  if (section === "desktop" && !desktop) return "agent";
-  return section ?? "agent";
+  if (section === "desktop" && !desktop) return "chat";
+  return section ?? "chat";
 }
 
 const ROW = "flex min-h-[44px] items-center gap-2.5 py-1";
@@ -383,7 +383,7 @@ function ConnectAgents({ view }: { view: ConfigView | undefined }) {
   const [busyIds, setBusyIds] = useState<ReadonlySet<string>>(() => new Set());
   const [rowErrors, setRowErrors] = useState<Record<string, string>>({});
   const [confirmReplace, setConfirmReplace] = useState<ConnectableProviderId | null>(null);
-  const [manualOpen, setManualOpen] = useState(() => desktop === null);
+  const [skillsOpen, setSkillsOpen] = useState(false);
   const summaryBannerRef = useRef<HTMLDivElement | null>(null);
   const file = view?.file ?? null;
   const isBusy = busyIds.size > 0;
@@ -440,290 +440,311 @@ function ConnectAgents({ view }: { view: ConfigView | undefined }) {
   const detectedConnectable = providers.filter(
     (item) => item.detected && (item.status === "not-connected" || item.status === "outdated"),
   );
-  const anyConnected = providers.some(
+  const connectedCount = providers.filter(
     (item) => item.status === "connected" || item.status === "modified",
-  );
+  ).length;
+  const anyConnected = connectedCount > 0;
   const cli = connections.data?.cli ?? null;
 
   return (
     <>
+      <div
+        data-agent-prompt-card
+        className="space-y-2 rounded-lg border border-hairline bg-canvas px-3 py-2.5"
+      >
+        <div className="space-y-0.5">
+          <p className="text-[0.84375rem] font-medium text-ink-primary">
+            One-time setup with an external agent
+          </p>
+          <p className="text-[0.75rem] leading-snug text-ink-muted">
+            Paste into Claude Code, Codex, or Cursor to inspect or tune your Skill Atlas config once
+            without installing any skill files.
+          </p>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <CopyButton wrap getText={() => setupPrompt(file)}>
+            Copy setup prompt
+          </CopyButton>
+          {file ? (
+            <CopyButton wrap getText={() => file}>
+              Copy config.json path
+            </CopyButton>
+          ) : null}
+        </div>
+      </div>
+
       {desktop ? (
         connections.isPending ? (
-          <p className="text-[0.8125rem] text-ink-muted">Checking installed agents…</p>
+          <p className="text-[0.8125rem] text-ink-muted">Checking CLI and agent setup…</p>
         ) : !connections.data ? (
           <div className="space-y-2">
             <p role="alert" className="text-[0.8125rem] text-ink-primary">
-              Could not check connected agents.
+              Could not check CLI and connected agents.
             </p>
             <Button onClick={() => void connections.refetch()}>Try again</Button>
           </div>
-        ) : (
-          <>
-            {detectedAny ? (
-              <div
-                ref={summaryBannerRef}
-                tabIndex={-1}
-                data-connect-summary
-                className="space-y-1.5 rounded-lg border border-hairline bg-canvas px-3 py-2.5 outline-none"
-              >
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  {detectedConnectable.length > 0 ? (
-                    <>
-                      <p className="min-w-0 flex-1 text-[0.8125rem] leading-snug text-ink-secondary">
-                        Install the setup skill for detected agents.
-                      </p>
-                      <Button
-                        variant="primary"
-                        aria-disabled={isBusy}
-                        onClick={() =>
-                          void runConnectAll(detectedConnectable.map((item) => item.id))
-                        }
-                      >
-                        {busyIds.has("all") ? "Connecting…" : "Connect all found"}
-                      </Button>
-                    </>
-                  ) : (
-                    <p className="flex min-h-[32px] items-center gap-2 text-[0.8125rem] font-medium text-ink-primary">
-                      <Check size={14} aria-hidden className="shrink-0" />
-                      All detected agents are connected.
-                    </p>
-                  )}
-                </div>
-                {rowErrors["all"] ? (
-                  <p role="alert" data-connect-error className="text-[0.78125rem] text-ink-primary">
-                    {rowErrors["all"]}
-                  </p>
-                ) : null}
-              </div>
-            ) : null}
-
-            <ul
-              aria-label="Connectable agents"
-              data-connect-agents-list
-              className="divide-y divide-hairline rounded-lg border border-hairline bg-canvas"
-            >
-              {CONNECTABLE_AGENTS.map((meta) => {
-                const info = providers.find((item) => item.id === meta.id);
-                if (!info) return null;
-                const rowBusy = busyIds.has(meta.id);
-                const replacing = confirmReplace === meta.id;
-                return (
-                  <li key={meta.id} data-connect-agent={meta.id} className="space-y-1.5 px-3 py-2">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <div className="flex min-w-0 flex-1 items-start gap-2.5">
-                        <span className="mt-[3px] shrink-0">
-                          <AgentLogo id={meta.id} />
-                        </span>
-                        <div className="min-w-0 flex-1">
-                          <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
-                            <span className="text-[0.84375rem] font-medium text-ink-primary">
-                              {meta.label}
-                            </span>
-                            <span className="text-[0.75rem] text-ink-muted">
-                              {providerStatusText(info.status, info.detected)}
-                            </span>
-                          </div>
-                          <PathText
-                            path={info.targetDir}
-                            className="mt-0.5 block truncate text-[0.71875rem] text-ink-muted"
-                          />
-                        </div>
-                      </div>
-                      <div className="flex shrink-0 items-center gap-1.5">
-                        {info.status === "connected" ? (
-                          <Button
-                            variant="ghost"
-                            aria-disabled={isBusy}
-                            onClick={() =>
-                              void runAction(meta.id, () =>
-                                disconnectDesktopAgent(meta.id, meta.label),
-                              )
-                            }
-                          >
-                            {rowBusy ? "Removing…" : "Disconnect"}
-                          </Button>
-                        ) : info.status === "modified" ? (
-                          <>
-                            <CopyIconButton
-                              label={`Copy ${meta.label} skill folder path`}
-                              getText={() => info.targetDir}
-                            />
-                            {!replacing ? (
-                              <Button
-                                variant="secondary"
-                                aria-disabled={isBusy}
-                                onClick={() => setConfirmReplace(meta.id)}
-                              >
-                                Replace with ours…
-                              </Button>
-                            ) : null}
-                          </>
-                        ) : (
-                          <Button
-                            variant={info.detected ? "secondary" : "ghost"}
-                            aria-disabled={isBusy}
-                            onClick={() =>
-                              void runAction(meta.id, () =>
-                                connectDesktopAgent(meta.id, meta.label),
-                              )
-                            }
-                          >
-                            {rowBusy
-                              ? "Connecting…"
-                              : info.status === "outdated"
-                                ? "Update"
-                                : "Connect"}
-                          </Button>
-                        )}
-                      </div>
-                    </div>
-                    {replacing ? (
-                      <div className="space-y-2 rounded-md border border-hairline bg-surface px-2.5 py-2">
-                        <p className="text-[0.75rem] leading-snug text-ink-muted">
-                          Overwrites your local edits in <PathText path={info.targetDir} /> with
-                          Skill Atlas's bundled copy.
-                        </p>
-                        <div className="flex flex-wrap items-center gap-2">
-                          <Button
-                            variant="primary"
-                            aria-disabled={isBusy}
-                            onClick={() => {
-                              setConfirmReplace(null);
-                              void runAction(meta.id, () =>
-                                connectDesktopAgent(meta.id, meta.label, true),
-                              );
-                            }}
-                          >
-                            {rowBusy ? "Replacing…" : "Confirm replace"}
-                          </Button>
-                          <Button variant="ghost" onClick={() => setConfirmReplace(null)}>
-                            Cancel
-                          </Button>
-                        </div>
-                      </div>
-                    ) : null}
-                    {rowErrors[meta.id] ? (
-                      <p
-                        role="alert"
-                        data-connect-error
-                        className="pl-6 text-[0.78125rem] leading-snug text-ink-primary"
-                      >
-                        {rowErrors[meta.id]}
-                      </p>
-                    ) : null}
-                  </li>
-                );
-              })}
-            </ul>
-
-            {anyConnected ? (
-              <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-hairline bg-canvas px-3 py-2 text-[0.8125rem] text-ink-secondary">
-                <span className="min-w-0 flex-1 leading-snug">Restart your agent, then ask:</span>
-                <CopyButton wrap getText={() => VERIFY_CONNECTION_PROMPT}>
-                  {VERIFY_CONNECTION_PROMPT}
-                </CopyButton>
-              </div>
-            ) : null}
-
-            {cli ? (
-              <div
-                data-cli-path-card
-                className="space-y-1.5 rounded-lg border border-hairline bg-canvas px-3 py-2.5"
-              >
-                <div className="flex flex-wrap items-center justify-between gap-2.5">
-                  <div className="flex min-w-0 flex-1 items-start gap-2.5">
-                    <Terminal
-                      size={15}
-                      aria-hidden
-                      className="mt-[2px] shrink-0 text-ink-secondary"
-                    />
-                    <div className="min-w-0 flex-1">
-                      <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
-                        <span className="text-[0.84375rem] font-medium text-ink-primary">
-                          Terminal command (
-                          <code className="font-mono text-[0.8125rem]">skill-atlas</code>)
-                        </span>
-                        <span className="text-[0.75rem] text-ink-muted">
-                          {cli.installed
-                            ? cli.onPath
-                              ? "Ready in terminals"
-                              : "Installed · open a new terminal"
-                            : "Not on PATH"}
-                        </span>
-                      </div>
-                      <p className="mt-0.5 text-[0.75rem] leading-snug text-ink-muted">
-                        Run <code className="font-mono">skill-atlas</code> from any terminal.
-                      </p>
-                    </div>
+        ) : cli ? (
+          <div
+            data-cli-path-card
+            className="space-y-1.5 rounded-lg border border-hairline bg-canvas px-3 py-2.5"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2.5">
+              <div className="flex min-w-0 flex-1 items-start gap-2.5">
+                <Terminal size={15} aria-hidden className="mt-[2px] shrink-0 text-ink-secondary" />
+                <div className="min-w-0 flex-1">
+                  <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                    <span className="text-[0.84375rem] font-medium text-ink-primary">
+                      Terminal command (
+                      <code className="font-mono text-[0.8125rem]">skill-atlas</code>)
+                    </span>
+                    <span className="text-[0.75rem] text-ink-muted">
+                      {cli.installed
+                        ? cli.onPath
+                          ? "Ready in terminals"
+                          : "Installed · open a new terminal"
+                        : "Not on PATH"}
+                    </span>
                   </div>
-                  <Button
-                    variant={cli.installed ? "ghost" : "secondary"}
-                    aria-disabled={isBusy}
-                    onClick={() => void runAction("cli", () => setDesktopCliInPath(!cli.installed))}
-                  >
-                    {busyIds.has("cli")
-                      ? cli.installed
-                        ? "Removing…"
-                        : "Adding…"
-                      : cli.installed
-                        ? "Remove from PATH"
-                        : "Add to PATH"}
-                  </Button>
-                </div>
-                {rowErrors["cli"] ? (
-                  <p
-                    role="alert"
-                    data-connect-error
-                    className="pl-6 text-[0.78125rem] leading-snug text-ink-primary"
-                  >
-                    {rowErrors["cli"]}
+                  <p className="mt-0.5 text-[0.75rem] leading-snug text-ink-muted">
+                    Run <code className="font-mono">skill-atlas</code> from any terminal.
                   </p>
-                ) : null}
+                </div>
               </div>
+              <Button
+                variant={cli.installed ? "ghost" : "secondary"}
+                aria-disabled={isBusy}
+                onClick={() => void runAction("cli", () => setDesktopCliInPath(!cli.installed))}
+              >
+                {busyIds.has("cli")
+                  ? cli.installed
+                    ? "Removing…"
+                    : "Adding…"
+                  : cli.installed
+                    ? "Remove from PATH"
+                    : "Add to PATH"}
+              </Button>
+            </div>
+            {rowErrors["cli"] ? (
+              <p
+                role="alert"
+                data-connect-error
+                className="pl-6 text-[0.78125rem] leading-snug text-ink-primary"
+              >
+                {rowErrors["cli"]}
+              </p>
             ) : null}
-          </>
-        )
-      ) : (
-        <p className="text-[0.8125rem] leading-snug text-ink-secondary">
-          One-click setup requires the desktop app. Copy a prompt or command below.
-        </p>
-      )}
+          </div>
+        ) : null
+      ) : null}
 
       <div>
         <button
           type="button"
-          aria-expanded={manualOpen}
-          aria-controls="prefs-agent-manual"
+          data-connect-skills-toggle
+          aria-expanded={skillsOpen}
+          aria-controls="prefs-agent-skills"
           className="pressable -ml-1 inline-flex items-center gap-1 rounded-md px-1 py-1 text-[0.8125rem] text-ink-secondary hover:text-ink-primary touch:min-h-[44px]"
-          onClick={() => setManualOpen(!manualOpen)}
+          onClick={() => setSkillsOpen(!skillsOpen)}
         >
           <ChevronRight
             size={13}
             aria-hidden
-            className={`transition-transform duration-(--dur-mid) ease-out-soft ${manualOpen ? "rotate-90" : ""}`}
+            className={`transition-transform duration-(--dur-mid) ease-out-soft ${skillsOpen ? "rotate-90" : ""}`}
           />
-          Manual setup & paths
+          <span>Install reusable setup skill in agents</span>
+          {connectedCount > 0 ? (
+            <span className="text-ink-muted">({connectedCount} connected)</span>
+          ) : null}
         </button>
-        <Fold open={manualOpen} id="prefs-agent-manual">
-          <div className="space-y-2 pt-2">
-            {desktop && cli && !cli.installed ? (
-              <p className="text-[0.75rem] leading-snug text-ink-muted">
-                Enable <span className="font-medium text-ink-secondary">Add to PATH</span> above so
-                agents can run <code className="font-mono">skill-atlas</code> from any terminal.
-              </p>
+        <Fold open={skillsOpen} id="prefs-agent-skills">
+          <div className="space-y-3 pt-2">
+            <p className="text-[0.75rem] leading-snug text-ink-muted">
+              Optional. Only needed if you regularly ask external agents to inspect or configure
+              Skill Atlas over time.
+            </p>
+            {desktop && connections.data ? (
+              <>
+                {detectedAny ? (
+                  <div
+                    ref={summaryBannerRef}
+                    tabIndex={-1}
+                    data-connect-summary
+                    className="space-y-1.5 rounded-lg border border-hairline bg-canvas px-3 py-2.5 outline-none"
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      {detectedConnectable.length > 0 ? (
+                        <>
+                          <p className="min-w-0 flex-1 text-[0.8125rem] leading-snug text-ink-secondary">
+                            Install the setup skill for detected agents.
+                          </p>
+                          <Button
+                            variant="primary"
+                            aria-disabled={isBusy}
+                            onClick={() =>
+                              void runConnectAll(detectedConnectable.map((item) => item.id))
+                            }
+                          >
+                            {busyIds.has("all") ? "Connecting…" : "Connect all found"}
+                          </Button>
+                        </>
+                      ) : (
+                        <p className="flex min-h-[32px] items-center gap-2 text-[0.8125rem] font-medium text-ink-primary">
+                          <Check size={14} aria-hidden className="shrink-0" />
+                          All detected agents are connected.
+                        </p>
+                      )}
+                    </div>
+                    {rowErrors["all"] ? (
+                      <p
+                        role="alert"
+                        data-connect-error
+                        className="text-[0.78125rem] text-ink-primary"
+                      >
+                        {rowErrors["all"]}
+                      </p>
+                    ) : null}
+                  </div>
+                ) : null}
+
+                <ul
+                  aria-label="Connectable agents"
+                  data-connect-agents-list
+                  className="divide-y divide-hairline rounded-lg border border-hairline bg-canvas"
+                >
+                  {CONNECTABLE_AGENTS.map((meta) => {
+                    const info = providers.find((item) => item.id === meta.id);
+                    if (!info) return null;
+                    const rowBusy = busyIds.has(meta.id);
+                    const replacing = confirmReplace === meta.id;
+                    return (
+                      <li
+                        key={meta.id}
+                        data-connect-agent={meta.id}
+                        className="space-y-1.5 px-3 py-2"
+                      >
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div className="flex min-w-0 flex-1 items-start gap-2.5">
+                            <span className="mt-[3px] shrink-0">
+                              <AgentLogo id={meta.id} />
+                            </span>
+                            <div className="min-w-0 flex-1">
+                              <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                                <span className="text-[0.84375rem] font-medium text-ink-primary">
+                                  {meta.label}
+                                </span>
+                                <span className="text-[0.75rem] text-ink-muted">
+                                  {providerStatusText(info.status, info.detected)}
+                                </span>
+                              </div>
+                              <PathText
+                                path={info.targetDir}
+                                className="mt-0.5 block truncate text-[0.71875rem] text-ink-muted"
+                              />
+                            </div>
+                          </div>
+                          <div className="flex shrink-0 items-center gap-1.5">
+                            {info.status === "connected" ? (
+                              <Button
+                                variant="ghost"
+                                aria-disabled={isBusy}
+                                onClick={() =>
+                                  void runAction(meta.id, () =>
+                                    disconnectDesktopAgent(meta.id, meta.label),
+                                  )
+                                }
+                              >
+                                {rowBusy ? "Removing…" : "Disconnect"}
+                              </Button>
+                            ) : info.status === "modified" ? (
+                              <>
+                                <CopyIconButton
+                                  label={`Copy ${meta.label} skill folder path`}
+                                  getText={() => info.targetDir}
+                                />
+                                {!replacing ? (
+                                  <Button
+                                    variant="secondary"
+                                    aria-disabled={isBusy}
+                                    onClick={() => setConfirmReplace(meta.id)}
+                                  >
+                                    Replace with ours…
+                                  </Button>
+                                ) : null}
+                              </>
+                            ) : (
+                              <Button
+                                variant={info.detected ? "secondary" : "ghost"}
+                                aria-disabled={isBusy}
+                                onClick={() =>
+                                  void runAction(meta.id, () =>
+                                    connectDesktopAgent(meta.id, meta.label),
+                                  )
+                                }
+                              >
+                                {rowBusy
+                                  ? "Connecting…"
+                                  : info.status === "outdated"
+                                    ? "Update"
+                                    : "Connect"}
+                              </Button>
+                            )}
+                          </div>
+                        </div>
+                        {replacing ? (
+                          <div className="space-y-2 rounded-md border border-hairline bg-surface px-2.5 py-2">
+                            <p className="text-[0.75rem] leading-snug text-ink-muted">
+                              Overwrites your local edits in <PathText path={info.targetDir} /> with
+                              Skill Atlas's bundled copy.
+                            </p>
+                            <div className="flex flex-wrap items-center gap-2">
+                              <Button
+                                variant="primary"
+                                aria-disabled={isBusy}
+                                onClick={() => {
+                                  setConfirmReplace(null);
+                                  void runAction(meta.id, () =>
+                                    connectDesktopAgent(meta.id, meta.label, true),
+                                  );
+                                }}
+                              >
+                                {rowBusy ? "Replacing…" : "Confirm replace"}
+                              </Button>
+                              <Button variant="ghost" onClick={() => setConfirmReplace(null)}>
+                                Cancel
+                              </Button>
+                            </div>
+                          </div>
+                        ) : null}
+                        {rowErrors[meta.id] ? (
+                          <p
+                            role="alert"
+                            data-connect-error
+                            className="pl-6 text-[0.78125rem] leading-snug text-ink-primary"
+                          >
+                            {rowErrors[meta.id]}
+                          </p>
+                        ) : null}
+                      </li>
+                    );
+                  })}
+                </ul>
+
+                {anyConnected ? (
+                  <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-hairline bg-canvas px-3 py-2 text-[0.8125rem] text-ink-secondary">
+                    <span className="min-w-0 flex-1 leading-snug">
+                      Restart your agent, then ask:
+                    </span>
+                    <CopyButton wrap getText={() => VERIFY_CONNECTION_PROMPT}>
+                      {VERIFY_CONNECTION_PROMPT}
+                    </CopyButton>
+                  </div>
+                ) : null}
+              </>
             ) : null}
             <div className="flex flex-wrap gap-2">
-              <CopyButton wrap getText={() => setupPrompt(file)}>
-                Copy setup prompt for your agent
-              </CopyButton>
               <CopyButton wrap getText={() => installSkillCommand()}>
                 Copy install-skill command
               </CopyButton>
-              {file ? (
-                <CopyButton wrap getText={() => file}>
-                  Copy config.json path
-                </CopyButton>
-              ) : null}
             </div>
           </div>
         </Fold>
@@ -1888,12 +1909,12 @@ function scrollInsideViewport(
 }
 
 const NAV_ITEMS: readonly { id: NavSectionId; label: string; desktopOnly?: boolean }[] = [
-  { id: "agent", label: "Agents" },
   { id: "chat", label: "Chat" },
-  { id: "workspaces", label: "Projects" },
   { id: "looks", label: "Folders" },
+  { id: "workspaces", label: "Projects" },
   { id: "desktop", label: "Desktop", desktopOnly: true },
   { id: "checks", label: "Checks" },
+  { id: "agent", label: "CLI & agents" },
 ];
 
 /**
@@ -1966,7 +1987,7 @@ export function Preferences({ index }: { index: AtlasIndex }) {
       pinnedScrollTop.current = null;
     }
     const atBottom = viewport.scrollTop + viewport.clientHeight >= viewport.scrollHeight - 4;
-    let current: NavSectionId = visibleNav[0]?.id ?? "agent";
+    let current: NavSectionId = visibleNav[0]?.id ?? "chat";
     if (atBottom && visibleNav.length > 0) {
       current = visibleNav[visibleNav.length - 1]!.id;
     } else {
@@ -2009,7 +2030,7 @@ export function Preferences({ index }: { index: AtlasIndex }) {
             document.querySelector<HTMLElement>('[aria-label^="Theme:"]') ??
             false
           }
-          className="overlay-popup fixed z-50 flex flex-col overflow-hidden border border-edge bg-surface shadow-dialog outline-none max-md:inset-x-0 max-md:bottom-0 max-md:h-[92dvh] max-md:rounded-t-xl md:top-[min(8dvh,64px)] md:left-1/2 md:max-h-[84dvh] md:w-[min(38rem,calc(100vw-32px))] md:-translate-x-1/2 md:rounded-xl"
+          className="overlay-popup fixed z-50 flex flex-col overflow-clip border border-edge bg-surface shadow-dialog outline-none max-md:inset-x-0 max-md:bottom-0 max-md:h-[92dvh] max-md:rounded-t-xl md:top-[min(8dvh,64px)] md:left-1/2 md:max-h-[84dvh] md:w-[min(38rem,calc(100vw-32px))] md:-translate-x-1/2 md:rounded-xl"
         >
           <div className="shrink-0 border-b border-hairline bg-surface">
             <header className="flex items-center gap-2 px-5 pt-3 pb-1">
@@ -2070,22 +2091,8 @@ export function Preferences({ index }: { index: AtlasIndex }) {
               }
               onDismissBackup={() => setBackupPath(null)}
             />
-            <Section
-              id="agent"
-              title="Connect external agents"
-              subtitle="Install the setup skill and CLI."
-            >
-              <ConnectAgents view={view} />
-            </Section>
             <Section id="chat" title="In-app Chat" subtitle="Agent CLI used inside Skill Atlas.">
               <ChatAgent view={view} />
-            </Section>
-            <Section
-              id="workspaces"
-              title="Projects"
-              subtitle="Layer a project's skills and rules onto the map."
-            >
-              <Workspaces index={index} view={view} />
             </Section>
             <Section
               id="looks"
@@ -2093,6 +2100,13 @@ export function Preferences({ index }: { index: AtlasIndex }) {
               subtitle="Scanned automatically, plus folders you add."
             >
               <Looks index={index} view={view} initiallyLookedOpen={section === "looked"} />
+            </Section>
+            <Section
+              id="workspaces"
+              title="Projects"
+              subtitle="Layer a project's skills and rules onto the map."
+            >
+              <Workspaces index={index} view={view} />
             </Section>
             {desktop ? (
               <Section id="desktop" title="Desktop & tray" subtitle="Close and login behavior.">
@@ -2105,6 +2119,13 @@ export function Preferences({ index }: { index: AtlasIndex }) {
               subtitle="Optional audit hints; errors stay on."
             >
               <Checks index={index} view={view} initiallyOpen={section === "checks"} />
+            </Section>
+            <Section
+              id="agent"
+              title="CLI & external agents"
+              subtitle="Optional. Let your terminal or an external agent inspect or tune Skill Atlas."
+            >
+              <ConnectAgents view={view} />
             </Section>
           </ScrollBox>
           <UndoBar

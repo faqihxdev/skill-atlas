@@ -50,7 +50,15 @@ const GROUP_LABEL = "px-2.5 pt-1.5 pb-0.5 text-[0.71875rem] font-medium text-ink
  * The agent and model Chat answers with. It shows only when there is a choice to make. A switch
  * mid-conversation keeps the transcript, and the next agent reads it with the next question.
  */
-export function AgentPicker({ info, busy }: { info: AgentInfo; busy: boolean }) {
+export function AgentPicker({
+  info,
+  busy,
+  side = "top",
+}: {
+  info: AgentInfo;
+  busy: boolean;
+  side?: "top" | "bottom";
+}) {
   const anchor = useRef<HTMLSpanElement>(null);
   const models = useModelsQuery(info.active?.id ?? null);
   const switchAgent = useChatStore((state) => state.switchAgent);
@@ -87,6 +95,7 @@ export function AgentPicker({ info, busy }: { info: AgentInfo; busy: boolean }) 
       <Menu.Portal>
         <Menu.Positioner
           anchor={anchor}
+          side={side}
           sideOffset={6}
           align="start"
           collisionPadding={12}
