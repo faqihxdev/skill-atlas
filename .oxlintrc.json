@@ -1,0 +1,228 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "plugins": ["typescript", "react", "import", "oxc", "jsx-a11y", "vitest"],
+  "jsPlugins": [
+    "eslint-plugin-boundaries",
+    "@eslint-community/eslint-plugin-eslint-comments",
+    { "name": "jsdoc-js", "specifier": "eslint-plugin-jsdoc" }
+  ],
+  "ignorePatterns": ["dist/**", ".tsbuild/**", "public/**", "src-tauri/**"],
+  "settings": {
+    "import/resolver": {
+      "typescript": {
+        "alwaysTryTypes": true,
+        "project": "./tsconfig.json"
+      }
+    },
+    "boundaries/elements": [
+      { "type": "shared", "pattern": "src/shared" },
+      { "type": "web-app", "pattern": "src/web/app" },
+      {
+        "type": "web-feature",
+        "pattern": "src/web/features/*",
+        "capture": ["feature"]
+      },
+      { "type": "web-shared", "pattern": "src/web/shared" },
+      { "type": "server-app", "pattern": "src/server/app" },
+      {
+        "type": "server-feature",
+        "pattern": "src/server/features/*",
+        "capture": ["feature"]
+      },
+      { "type": "server-shared", "pattern": "src/server/shared" },
+      { "type": "cli", "pattern": "src/cli" },
+      { "type": "test", "pattern": "test" }
+    ],
+    "boundaries/ignore": ["**/*.d.ts", "*.config.ts", "scripts/**"]
+  },
+  "rules": {
+    "jsx-a11y/prefer-tag-over-role": "off",
+    "no-console": "error",
+    "no-empty": "error",
+    "no-warning-comments": [
+      "error",
+      { "terms": ["todo", "fixme", "hack", "xxx", "oxlint-disable"], "location": "start" }
+    ],
+    "typescript/ban-ts-comment": "error",
+    "@eslint-community/eslint-comments/require-description": "error",
+    "jsdoc-js/informative-docs": "error",
+    "jsdoc-js/no-types": "error",
+    "import/no-cycle": "error",
+    "react/rules-of-hooks": "error",
+    "oxc/no-barrel-file": ["error", { "threshold": 0 }],
+    "boundaries/no-unknown-files": "error",
+    "boundaries/dependencies": [
+      "error",
+      {
+        "default": "disallow",
+        "policies": [
+          {
+            "from": { "element": { "type": "shared" } },
+            "allow": { "to": { "element": { "type": "shared" } } }
+          },
+          {
+            "from": { "element": { "type": "web-shared" } },
+            "allow": { "to": { "element": { "types": ["web-shared", "shared"] } } }
+          },
+          {
+            "from": { "element": { "type": "web-feature" } },
+            "disallow": { "to": { "element": { "type": "web-feature" } } },
+            "message": "Web features cannot import another feature. Move shared UI, state or helpers to src/web/shared/ and domain types to src/shared/."
+          },
+          {
+            "from": { "element": { "type": "server-feature" } },
+            "disallow": { "to": { "element": { "type": "server-feature" } } },
+            "message": "Server features cannot import another feature. Put the types they exchange in src/server/shared/model.ts and compose them in src/server/app/."
+          },
+          {
+            "from": { "element": { "type": "web-feature" } },
+            "allow": {
+              "to": [
+                {
+                  "element": {
+                    "type": "web-feature",
+                    "captured": { "feature": "{{ from.element.captured.feature }}" }
+                  }
+                },
+                { "element": { "types": ["web-shared", "shared"] } }
+              ]
+            }
+          },
+          {
+            "from": { "element": { "type": "web-app" } },
+            "allow": {
+              "to": { "element": { "types": ["web-app", "web-feature", "web-shared", "shared"] } }
+            }
+          },
+          {
+            "from": { "element": { "type": "server-shared" } },
+            "allow": { "to": { "element": { "types": ["server-shared", "shared"] } } }
+          },
+          {
+            "from": { "element": { "type": "server-feature" } },
+            "allow": {
+              "to": [
+                {
+                  "element": {
+                    "type": "server-feature",
+                    "captured": { "feature": "{{ from.element.captured.feature }}" }
+                  }
+                },
+                { "element": { "types": ["server-shared", "shared"] } }
+              ]
+            }
+          },
+          {
+            "from": { "element": { "type": "server-app" } },
+            "allow": {
+              "to": {
+                "element": { "types": ["server-app", "server-feature", "server-shared", "shared"] }
+              }
+            }
+          },
+          {
+            "from": { "element": { "type": "cli" } },
+            "allow": {
+              "to": { "element": { "types": ["cli", "server-app", "server-shared", "shared"] } }
+            }
+          },
+          {
+            "from": { "element": { "type": "test" } },
+            "allow": {
+              "to": {
+                "element": {
+                  "types": [
+                    "test",
+                    "shared",
+                    "web-app",
+                    "web-feature",
+                    "web-shared",
+                    "server-app",
+                    "server-feature",
+                    "server-shared",
+                    "cli"
+                  ]
+                }
+              }
+            }
+          },
+          {
+            "from": { "element": { "types": ["web-app", "web-feature", "web-shared"] } },
+            "disallow": {
+              "to": { "element": { "types": ["server-app", "server-feature", "server-shared"] } }
+            },
+            "message": "Browser files cannot import from src/server/. Put the schemas both sides use in src/shared/."
+          },
+          {
+            "from": { "element": { "types": ["server-app", "server-feature", "server-shared"] } },
+            "disallow": {
+              "to": { "element": { "types": ["web-app", "web-feature", "web-shared"] } }
+            },
+            "message": "Server files cannot import from src/web/. Put the schemas both sides use in src/shared/."
+          },
+          {
+            "from": { "element": { "type": "shared" } },
+            "disallow": {
+              "to": {
+                "element": {
+                  "types": [
+                    "web-app",
+                    "web-feature",
+                    "web-shared",
+                    "server-app",
+                    "server-feature",
+                    "server-shared"
+                  ]
+                }
+              }
+            },
+            "message": "src/shared/ must run in both the browser and Node. Keep browser code in src/web/ and Node code in src/server/."
+          }
+        ]
+      }
+    ]
+  },
+  "overrides": [
+    {
+      "files": ["src/server/shared/log.ts", "src/cli/output.ts", "test/prove.ts"],
+      "rules": { "no-console": "off" }
+    },
+    {
+      "files": ["src/web/**/*.{ts,tsx}"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "paths": [
+              {
+                "name": "react",
+                "importNames": ["useEffect", "useLayoutEffect"],
+                "message": "Effects are a last resort. Compute during render, use an event handler, a key, useSyncExternalStore or TanStack Query. To sync with something outside React, write a hook in src/web/shared/hooks/."
+              }
+            ]
+          }
+        ],
+        "no-restricted-properties": [
+          "error",
+          {
+            "object": "React",
+            "property": "useEffect",
+            "message": "Effects are a last resort. To sync with something outside React, write a hook in src/web/shared/hooks/."
+          },
+          {
+            "object": "React",
+            "property": "useLayoutEffect",
+            "message": "Effects are a last resort. To sync with something outside React, write a hook in src/web/shared/hooks/."
+          }
+        ]
+      }
+    },
+    {
+      "files": ["src/web/shared/hooks/**/*.{ts,tsx}"],
+      "rules": {
+        "no-restricted-imports": "off",
+        "no-restricted-properties": "off"
+      }
+    }
+  ]
+}

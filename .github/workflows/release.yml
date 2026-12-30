@@ -1,0 +1,113 @@
+# Builds signed Windows, macOS and Linux installers + latest.json for Tauri's in-app updater.
+# Before tagging `vX.Y.Z`, bump the version in:
+#   1. package.json
+#   2. src-tauri/tauri.conf.json
+#   3. src-tauri/Cargo.toml
+# Required repository secrets: TAURI_SIGNING_PRIVATE_KEY (and optional TAURI_SIGNING_PRIVATE_KEY_PASSWORD).
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*.*.*"
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    outputs:
+      release_id: ${{ steps.draft.outputs.release_id }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+        with:
+          version: 11.1.1
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+      - name: Verify versions match tag
+        shell: bash
+        run: |
+          TAG="${GITHUB_REF_NAME#v}"
+          PKG="$(node -p 'require("./package.json").version')"
+          TAURI="$(node -p 'require("./src-tauri/tauri.conf.json").version')"
+          CARGO="$(sed -n 's/^version = "\([^"]*\)"/\1/p' src-tauri/Cargo.toml | head -n 1)"
+          if [ "$PKG" != "$TAG" ] || [ "$TAURI" != "$TAG" ] || [ "$CARGO" != "$TAG" ]; then
+            echo "Version mismatch: tag=$TAG package.json=$PKG tauri.conf.json=$TAURI Cargo.toml=$CARGO"
+            exit 1
+          fi
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm check
+      - name: Create draft release
+        id: draft
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        shell: bash
+        run: |
+          # Refuse to overwrite an existing release for this tag.
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            echo "Release $GITHUB_REF_NAME already exists."
+            exit 1
+          fi
+          gh release create "$GITHUB_REF_NAME" \
+            --draft \
+            --title "Skill Atlas $GITHUB_REF_NAME" \
+            --notes "See the commits for changes. Signed in-app updates are included in \`latest.json\`."
+          RELEASE_ID="$(gh api "repos/${GITHUB_REPOSITORY}/releases" --jq ".[] | select(.tag_name == \"${GITHUB_REF_NAME}\" and .draft == true) | .id" | head -n 1)"
+          if [ -z "$RELEASE_ID" ]; then
+            echo "Failed to look up created draft release ID."
+            exit 1
+          fi
+          echo "release_id=${RELEASE_ID}" >> "$GITHUB_OUTPUT"
+
+  publish:
+    needs: verify
+    permissions:
+      contents: write
+    strategy:
+      fail-fast: false
+      # Serialize uploads so tauri-action updates latest.json without parallel read/delete/upload races.
+      max-parallel: 1
+      matrix:
+        include:
+          - platform: windows-latest
+          - platform: macos-latest
+          - platform: macos-15-intel
+          - platform: ubuntu-22.04
+    runs-on: ${{ matrix.platform }}
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+        with:
+          version: 11.1.1
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+      - uses: dtolnay/rust-toolchain@1.91.1
+      - name: Install Linux desktop dependencies
+        if: matrix.platform == 'ubuntu-22.04'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build
+      - run: pnpm desktop:sidecar
+      - uses: tauri-apps/tauri-action@84b9d35b5fc46c1e45415bdb6144030364f7ebc5
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        with:
+          releaseId: ${{ needs.verify.outputs.release_id }}
+          tagName: ${{ github.ref_name }}
+          tauriScript: pnpm dlx @tauri-apps/cli@2.12.6
+          updaterJsonPreferNsis: true
+          args: --config src-tauri/tauri.release.conf.json

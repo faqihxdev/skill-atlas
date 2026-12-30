@@ -1,0 +1,228 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "$schema": {
+      "type": "string",
+      "maxLength": 200
+    },
+    "version": {
+      "type": "number",
+      "const": 1
+    },
+    "roots": {
+      "type": "object",
+      "properties": {
+        "hub": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 1024
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "skills": {
+          "maxItems": 32,
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1024
+          }
+        },
+        "tools": {
+          "maxItems": 32,
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1024
+          }
+        },
+        "notes": {
+          "maxItems": 32,
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1024
+          }
+        },
+        "registry": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 1024
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "syncList": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 1024
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "providerSkills": {
+          "type": "string",
+          "enum": ["auto", "include", "exclude"]
+        }
+      },
+      "additionalProperties": false
+    },
+    "workspaces": {
+      "maxItems": 50,
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9-]{0,39}$"
+          },
+          "path": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1024
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80
+          }
+        },
+        "required": ["id", "path"],
+        "additionalProperties": false
+      }
+    },
+    "providers": {
+      "type": "object",
+      "propertyNames": {
+        "type": "string",
+        "enum": ["claude", "codex", "antigravity", "gemini", "opencode", "cursor"]
+      },
+      "additionalProperties": {
+        "type": "object",
+        "properties": {
+          "enabled": {
+            "type": "string",
+            "enum": ["auto", "on", "off"]
+          },
+          "core": {
+            "type": "boolean"
+          },
+          "home": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1024
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    "groups": {
+      "type": "object",
+      "propertyNames": {
+        "type": "string",
+        "pattern": "^[^\\s/\\\\*]{1,100}\\*?$"
+      },
+      "additionalProperties": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 120
+      }
+    },
+    "audit": {
+      "type": "object",
+      "properties": {
+        "disabledRules": {
+          "maxItems": 100,
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9-]{0,63}$"
+          }
+        },
+        "thresholds": {
+          "type": "object",
+          "properties": {
+            "descriptionChars": {
+              "type": "integer",
+              "minimum": 64,
+              "maximum": 8192
+            },
+            "skillLines": {
+              "type": "integer",
+              "minimum": 50,
+              "maximum": 10000
+            }
+          },
+          "additionalProperties": false
+        },
+        "syncList": {
+          "type": "object",
+          "properties": {
+            "notePattern": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 80
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    "chat": {
+      "type": "object",
+      "properties": {
+        "backend": {
+          "type": "string",
+          "enum": ["claude", "codex", "opencode", "antigravity", "gemini"]
+        },
+        "model": {
+          "type": "string",
+          "pattern": "^\\w[\\w./:-]{0,119}$"
+        },
+        "cliPaths": {
+          "type": "object",
+          "propertyNames": {
+            "type": "string",
+            "enum": ["claude", "codex", "opencode", "antigravity", "gemini"]
+          },
+          "additionalProperties": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1024
+          }
+        }
+      },
+      "additionalProperties": false
+    },
+    "preferences": {
+      "type": "object",
+      "properties": {
+        "defaultWorkspace": {
+          "type": "string",
+          "pattern": "^(?:global|[a-z0-9][a-z0-9-]{0,39})$"
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  "required": ["version"],
+  "additionalProperties": false
+}

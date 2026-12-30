@@ -1,0 +1,288 @@
+import fs from "node:fs/promises";
+import path from "node:path";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { createApp } from "../src/server/app/http.ts";
+import { AtlasService } from "../src/server/app/service.ts";
+import { SearchIndex } from "../src/server/features/search/search.ts";
+import { MAX_TEXT_BYTES } from "../src/server/shared/files.ts";
+import type { ScannedFileText } from "../src/server/shared/model.ts";
+import { searchResponseSchema } from "../src/shared/atlas.ts";
+import { API_PORT } from "../src/shared/ports.ts";
+import { createFixture, SECRETS, type Fixture } from "./fixture.ts";
+
+function makeFile(
+  overrides: Partial<ScannedFileText> & Pick<ScannedFileText, "path" | "text">,
+): ScannedFileText {
+  return {
+    nodeId: "skill:demo",
+    nodeName: "demo",
+    nodeKind: "skill",
+    kind: "other",
+    ...overrides,
+  };
+}
+
+describe("content search ranking", () => {
+  it("ranks exact phrase before all words on one line before spread words", () => {
+    const index = new SearchIndex([
+      makeFile({
+        nodeId: "skill:spread",
+        nodeName: "spread",
+        path: "SKILL.md",
+        kind: "skill",
+        text: "First line mentions alpha.\nSecond line mentions beta.\n",
+      }),
+      makeFile({
+        nodeId: "skill:same-line",
+        nodeName: "same-line",
+        path: "SKILL.md",
+        kind: "skill",
+        text: "Line with beta before alpha together.\n",
+      }),
+      makeFile({
+        nodeId: "skill:phrase",
+        nodeName: "phrase",
+        path: "SKILL.md",
+        kind: "skill",
+        text: "Line with exact ALPHA BETA match.\n",
+      }),
+      makeFile({
+        nodeId: "skill:partial",
+        nodeName: "partial",
+        path: "SKILL.md",
+        kind: "skill",
+        text: "Only alpha appears in this file.\n",
+      }),
+    ]);
+
+    const result = index.search("alpha beta");
+    expect(result.hits.map((hit) => hit.nodeId)).toEqual([
+      "skill:phrase",
+      "skill:same-line",
+      "skill:spread",
+    ]);
+    expect(result.hits[0]?.moreLines).toBe(0);
+    expect(result.hits[2]?.moreLines).toBe(1);
+  });
+
+  it("ranks markdown before scripts and scripts before data files", () => {
+    const index = new SearchIndex([
+      makeFile({
+        nodeId: "skill:csv",
+        nodeName: "csv-holder",
+        path: "data/fonts.csv",
+        kind: "data",
+        text: "Inter,sans,Display\nRoboto,sans,Body\nLato,sans,UI\n",
+      }),
+      makeFile({
+        nodeId: "skill:script",
+        nodeName: "script-holder",
+        path: "scripts/build.py",
+        kind: "script",
+        text: 'font = "sans"\n',
+      }),
+      makeFile({
+        nodeId: "skill:ref",
+        nodeName: "ref-holder",
+        path: "references/type.md",
+        kind: "reference",
+        text: "Pick a sans face.\n",
+      }),
+      makeFile({
+        nodeId: "doc:AGENTS.md",
+        nodeName: "AGENTS.md",
+        nodeKind: "doc",
+        path: "AGENTS.md",
+        kind: "other",
+        text: "Use sans for body copy.\n",
+      }),
+      makeFile({
+        nodeId: "skill:main",
+        nodeName: "main-holder",
+        path: "SKILL.md",
+        kind: "skill",
+        text: "A clean sans pairing.\n",
+      }),
+    ]);
+
+    const result = index.search("sans");
+    expect(result.hits.map((hit) => `${hit.nodeId}/${hit.path}`)).toEqual([
+      "doc:AGENTS.md/AGENTS.md",
+      "skill:main/SKILL.md",
+      "skill:ref/references/type.md",
+      "skill:script/scripts/build.py",
+      "skill:csv/data/fonts.csv",
+    ]);
+    expect(result.hits.at(-1)?.moreLines).toBe(2);
+  });
+
+  it("caps results at 20 files and flags truncation accurately", () => {
+    const files: ScannedFileText[] = [];
+    for (let i = 0; i < 25; i += 1) {
+      files.push(
+        makeFile({
+          nodeId: `skill:s-${String(i).padStart(2, "0")}`,
+          nodeName: `s-${String(i).padStart(2, "0")}`,
+          path: "SKILL.md",
+          kind: "skill",
+          text: `Shared keyword needle in skill ${i}.\n`,
+        }),
+      );
+    }
+    const index = new SearchIndex(files);
+    const capped = index.search("needle");
+    expect(capped.hits).toHaveLength(20);
+    expect(capped.truncated).toBe(true);
+
+    const exact = index.search("skill 15");
+    expect(exact.hits).toHaveLength(1);
+    expect(exact.truncated).toBe(false);
+  });
+});
+
+describe("positions and snippets", () => {
+  it("keeps line numbers and highlight offsets accurate when lowercasing changes length", () => {
+    // U+0130 ("İ") expands from 1 UTF-16 code unit to 2 ("i\u0307") under toLowerCase().
+    const index = new SearchIndex([
+      makeFile({
+        nodeId: "skill:unicode",
+        nodeName: "unicode",
+        path: "SKILL.md",
+        kind: "skill",
+        text: "İstanbul guide\r\nİzmir has TargetWord here\r\nAnother TargetWord line\r\n",
+      }),
+    ]);
+
+    const hit = index.search("targetword").hits[0];
+    expect(hit).toBeDefined();
+    expect(hit?.line).toBe(2);
+    expect(hit?.snippet).toBe("İzmir has TargetWord here");
+    expect(hit?.moreLines).toBe(1);
+    expect(hit?.highlights).toHaveLength(1);
+    const [start, end] = hit?.highlights[0] ?? [0, 0];
+    expect(hit?.snippet.slice(start, end)).toBe("TargetWord");
+  });
+
+  it("windows long lines around the match and keeps highlight spans aligned", () => {
+    const lead = "prefix words ".repeat(60);
+    const tail = " suffix words".repeat(60);
+    const cases = [
+      {
+        text: `${lead}FindMeNow and AlsoHere${tail}\n`,
+        query: "findmenow alsohere",
+        want: ["FindMeNow", "AlsoHere"],
+      },
+      { text: `İ${lead}FindMeNow${tail}\n`, query: "findmenow", want: ["FindMeNow"] },
+    ];
+    for (const entry of cases) {
+      const index = new SearchIndex([
+        makeFile({
+          nodeId: "skill:long",
+          nodeName: "long",
+          path: "SKILL.md",
+          kind: "skill",
+          text: entry.text,
+        }),
+      ]);
+
+      const hit = index.search(entry.query).hits[0];
+      expect(hit).toBeDefined();
+      expect(hit?.snippet.startsWith("…")).toBe(true);
+      expect(hit?.snippet.endsWith("…")).toBe(true);
+      expect(hit?.snippet.length ?? 999).toBeLessThanOrEqual(150);
+      const marked = (hit?.highlights ?? []).map(([s, e]) => hit?.snippet.slice(s, e));
+      expect(marked).toEqual(entry.want);
+    }
+  });
+});
+
+describe("search API boundary and validation", () => {
+  const HOST = `127.0.0.1:${API_PORT}`;
+  let fixture: Fixture;
+  let service: AtlasService;
+  let app: ReturnType<typeof createApp>;
+
+  beforeAll(async () => {
+    fixture = await createFixture();
+    // Add a binary file and an oversize file inside a listed skill to verify both are skipped.
+    await fs.writeFile(
+      path.join(fixture.home, ".agents/skills/alpha/binary.dat"),
+      Buffer.from([0x00, 0x01, ...Buffer.from("BINARY-TOKEN-XYZ")]),
+    );
+    await fs.writeFile(
+      path.join(fixture.home, ".agents/skills/alpha/oversize.txt"),
+      `${"x".repeat(MAX_TEXT_BYTES + 10)} OVERSIZE-TOKEN-XYZ\n`,
+      "utf8",
+    );
+    service = new AtlasService(fixture.roots);
+    await service.start();
+    app = createApp(service, null);
+  });
+
+  afterAll(async () => {
+    await fixture.remove();
+  });
+
+  function get(url: string) {
+    return app.request(url, { headers: { host: HOST } });
+  }
+
+  it("never searches provider configs, tools, binary files or files over the size limit", async () => {
+    const forbidden = [
+      ...SECRETS,
+      "Write-Output 'tool'",
+      "BINARY-TOKEN-XYZ",
+      "OVERSIZE-TOKEN-XYZ",
+      "local-only",
+    ];
+    for (const term of forbidden) {
+      const response = await get(`/api/search?q=${encodeURIComponent(term)}`);
+      expect(response.status).toBe(200);
+      const body = searchResponseSchema.parse(await response.json());
+      expect(body.hits, `unexpected hit for ${term}`).toEqual([]);
+    }
+  });
+
+  it("finds text inside listed skill and doc files and updates after rescan", async () => {
+    const response = await get(`/api/search?q=${encodeURIComponent("pull request body")}`);
+    expect(response.status).toBe(200);
+    const body = searchResponseSchema.parse(await response.json());
+    expect(body.hits[0]).toMatchObject({
+      nodeId: "skill:delta",
+      path: "SKILL.md",
+      line: 9,
+    });
+
+    await fixture.write(
+      ".agents/skills/gamma-skill/SKILL.md",
+      "---\nname: gamma-skill\ndescription: Standalone.\n---\n\n# Gamma\n\nFreshlyAddedPhrase\n",
+    );
+    await service.refresh();
+    const after = searchResponseSchema.parse(
+      await (await get("/api/search?q=freshlyaddedphrase")).json(),
+    );
+    expect(after.hits[0]).toMatchObject({
+      nodeId: "skill:gamma-skill",
+      path: "SKILL.md",
+      line: 8,
+    });
+  });
+
+  it("validates query length and never logs queries", async () => {
+    const logSpy = vi.spyOn(console, "log").mockImplementation(() => undefined);
+    const errSpy = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    try {
+      expect((await get("/api/search")).status).toBe(400);
+      expect((await get("/api/search?q=a")).status).toBe(400);
+      expect((await get("/api/search?q=%20%20%20")).status).toBe(400);
+      expect((await get(`/api/search?q=${"a".repeat(201)}`)).status).toBe(400);
+      expect((await get("/api/search?q=PrivateQueryProbe")).status).toBe(200);
+
+      const output = [...logSpy.mock.calls, ...errSpy.mock.calls].flat().join(" ");
+      expect(output).not.toContain("PrivateQueryProbe");
+    } finally {
+      logSpy.mockRestore();
+      errSpy.mockRestore();
+    }
+  });
+});

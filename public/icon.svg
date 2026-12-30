@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <defs>
+    <clipPath id="clip">
+      <path d="M6.00 23.50 Q6.00 18.50 10.39 16.11 L20.42 10.67 Q23.50 9.00 26.56 10.71 L37.44 16.79 Q40.50 18.50 43.58 16.83 L53.61 11.39 Q58.00 9.00 58.00 14.00 L58.00 40.50 Q58.00 45.50 53.61 47.89 L43.58 53.33 Q40.50 55.00 37.44 53.29 L26.56 47.21 Q23.50 45.50 20.42 47.17 L10.39 52.61 Q6.00 55.00 6.00 50.00 Z" />
+    </clipPath>
+    <linearGradient id="l" x1="6" y1="9" x2="24" y2="55" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#51a2ff" />
+      <stop offset="1" stop-color="#155dfc" />
+    </linearGradient>
+    <linearGradient id="m" x1="23.5" y1="32" x2="40.5" y2="32" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#0f276e" />
+      <stop offset="0.45" stop-color="#1841a8" />
+      <stop offset="1" stop-color="#1c51c8" />
+    </linearGradient>
+    <linearGradient id="r" x1="40.5" y1="10" x2="58" y2="55" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#74b9ff" />
+      <stop offset="0.5" stop-color="#2b7fff" />
+      <stop offset="1" stop-color="#1447e6" />
+    </linearGradient>
+  </defs>
+  <g clip-path="url(#clip)">
+    <rect x="0" y="0" width="23.6" height="64" fill="url(#l)" />
+    <rect x="23.5" y="0" width="17.1" height="64" fill="url(#m)" />
+    <rect x="40.5" y="0" width="24" height="64" fill="url(#r)" />
+  </g>
+</svg>

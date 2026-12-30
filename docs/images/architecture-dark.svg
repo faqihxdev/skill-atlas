@@ -1,0 +1,168 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 600" width="1280" height="600" role="img" aria-labelledby="sa-arch-dark-title sa-arch-dark-desc">
+  <title id="sa-arch-dark-title">Skill Atlas architecture (dark theme)</title>
+  <desc id="sa-arch-dark-desc">The Tauri v2 desktop app and React 19 browser UI talk over loopback HTTP and SSE to the Hono server on 127.0.0.1:4717 (dist/cli.mjs). The server scans shared skill roots, ~/.agents, project workspaces, and six provider configs read-only to build the in-memory graph, 39 audit rules, and full-text search index. Every MCP config stops at describeServer(), which emits only server ID plus executable name or URL origin. A 250ms symlink- and workspace-aware file watcher triggers rescans and pushes SSE updates. App data stays in the cross-OS data folder (config.json with undo history, state.json dismissals, desktop.json, instance.json). Optional in-app Chat runs one of five local agent CLIs read-only with a loopback MCP tool bridge.</desc>
+  <defs>
+    <marker id="sa-d-arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 1 1 L 9 5 L 1 9" fill="none" stroke="#8e8e8e" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+    </marker>
+    <marker id="sa-d-arr-pri" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 1 1 L 9 5 L 1 9" fill="none" stroke="#51a2ff" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+    </marker>
+    <marker id="sa-d-arr-warn" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 1 1 L 9 5 L 1 9" fill="none" stroke="#f2b544" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+    </marker>
+    <marker id="sa-d-arr-live" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 1 1 L 9 5 L 1 9" fill="none" stroke="#22c55e" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+    </marker>
+    <clipPath id="sa-d-logo-clip">
+      <path d="M6.00 23.50 Q6.00 18.50 10.39 16.11 L20.42 10.67 Q23.50 9.00 26.56 10.71 L37.44 16.79 Q40.50 18.50 43.58 16.83 L53.61 11.39 Q58.00 9.00 58.00 14.00 L58.00 40.50 Q58.00 45.50 53.61 47.89 L43.58 53.33 Q40.50 55.00 37.44 53.29 L26.56 47.21 Q23.50 45.50 20.42 47.17 L10.39 52.61 Q6.00 55.00 6.00 50.00 Z"/>
+    </clipPath>
+    <linearGradient id="sa-d-logo-l" x1="6" y1="9" x2="24" y2="55" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#51a2ff"/>
+      <stop offset="1" stop-color="#155dfc"/>
+    </linearGradient>
+    <linearGradient id="sa-d-logo-m" x1="23.5" y1="32" x2="40.5" y2="32" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#0f276e"/>
+      <stop offset="0.45" stop-color="#1841a8"/>
+      <stop offset="1" stop-color="#1c51c8"/>
+    </linearGradient>
+    <linearGradient id="sa-d-logo-r" x1="40.5" y1="10" x2="58" y2="55" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#74b9ff"/>
+      <stop offset="0.5" stop-color="#2b7fff"/>
+      <stop offset="1" stop-color="#1447e6"/>
+    </linearGradient>
+    <style>
+      text { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif; }
+      .mono { font-family: ui-monospace, SFMono-Regular, 'Cascadia Mono', Consolas, monospace; }
+      .node { fill: #161616; stroke: #363636; stroke-width: 1.4; }
+      .raised { fill: #202020; stroke: #686868; stroke-width: 1.5; }
+      .gate { fill: #1a1610; stroke: #f2b544; stroke-width: 1.5; stroke-dasharray: 6 4; }
+      .opt { fill: #111111; stroke: #525252; stroke-width: 1.4; stroke-dasharray: 5 4; }
+      .name { fill: #ffffff; font-size: 18px; font-weight: 600; }
+      .detail { fill: #d4d4d4; font-size: 14px; }
+      .caption { fill: #8e8e8e; font-size: 12.5px; }
+      .tag { fill: #8e8e8e; font-size: 11.5px; }
+      .tag-pri { fill: #51a2ff; font-size: 11.5px; }
+      .tag-warn { fill: #f2b544; font-size: 11.5px; }
+      .tag-live { fill: #22c55e; font-size: 11.5px; }
+      .edge { fill: none; stroke: #8e8e8e; stroke-width: 1.75; marker-end: url(#sa-d-arr); stroke-linejoin: round; }
+      .edge-pri { fill: none; stroke: #51a2ff; stroke-width: 1.85; marker-start: url(#sa-d-arr-pri); marker-end: url(#sa-d-arr-pri); stroke-linejoin: round; }
+      .edge-dash { fill: none; stroke: #6b6b6b; stroke-width: 1.6; stroke-dasharray: 5 4; marker-end: url(#sa-d-arr); stroke-linejoin: round; }
+      .edge-warn { fill: none; stroke: #f2b544; stroke-width: 1.75; marker-end: url(#sa-d-arr-warn); stroke-linejoin: round; }
+      .edge-live { fill: none; stroke: #22c55e; stroke-width: 1.75; marker-start: url(#sa-d-arr-live); marker-end: url(#sa-d-arr-live); stroke-linejoin: round; }
+      .both { marker-start: url(#sa-d-arr); }
+    </style>
+  </defs>
+
+  <!-- Canvas matching Skill Atlas dark surface (#000000) -->
+  <rect x="1" y="1" width="1278" height="598" rx="14" fill="#000000" stroke="#262626" stroke-width="1.25"/>
+
+  <!-- Brand mark + Header -->
+  <g transform="translate(36, 22) scale(0.42)">
+    <g clip-path="url(#sa-d-logo-clip)">
+      <rect x="0" y="0" width="23.6" height="64" fill="url(#sa-d-logo-l)"/>
+      <rect x="23.5" y="0" width="17.1" height="64" fill="url(#sa-d-logo-m)"/>
+      <rect x="40.5" y="0" width="24" height="64" fill="url(#sa-d-logo-r)"/>
+    </g>
+  </g>
+  <text x="72" y="42" fill="#ffffff" font-size="18" font-weight="600">Skill Atlas architecture</text>
+  <text x="40" y="68" class="caption">Read-only scan on 127.0.0.1:4717. MCP secrets stop at describeServer(); app state stays in the OS data folder.</text>
+
+  <!-- Top-right legend -->
+  <circle cx="912" cy="36" r="4" fill="#51a2ff"/>
+  <text x="923" y="40" class="tag mono">loopback HTTP &amp; SSE</text>
+  <path d="M 1088 36 H 1116" stroke="#f2b544" stroke-width="1.5" stroke-dasharray="5 3"/>
+  <text x="1124" y="40" class="tag mono">secret redaction</text>
+
+  <!-- Top watcher feedback rail -->
+  <path class="edge" d="M 1130 148 V 104 H 817 V 148"/>
+  <text x="973" y="95" text-anchor="middle" class="tag mono">watch.ts · 250 ms debounce · symlink &amp; workspace aware</text>
+
+  <!-- Row 1 horizontal edges -->
+  <path class="edge-pri" d="M 276 212 H 356"/>
+  <text x="316" y="196" text-anchor="middle" class="tag-pri mono">/api · SSE</text>
+  <text x="316" y="232" text-anchor="middle" class="tag-pri mono">IPC / HTTP</text>
+
+  <path class="edge both" d="M 612 212 H 692"/>
+  <text x="652" y="196" text-anchor="middle" class="tag mono">in-memory</text>
+
+  <path class="edge" d="M 1020 212 H 942"/>
+  <text x="981" y="196" text-anchor="middle" class="tag mono">read-only</text>
+
+  <!-- Row 2 <-> Row 1 edges -->
+  <path class="edge-dash both" d="M 158 382 V 328 H 424 V 276"/>
+  <text x="291" y="318" text-anchor="middle" class="tag mono">/api/ask · loopback MCP</text>
+
+  <path class="edge-live" d="M 526 382 V 276"/>
+  <text x="538" y="334" class="tag-live mono">ConfigStore · atomic</text>
+
+  <path class="edge-warn" d="M 817 382 V 276"/>
+  <text x="829" y="334" class="tag-warn mono">ID + exe or origin</text>
+
+  <path class="edge" d="M 1020 446 H 942"/>
+  <text x="981" y="430" text-anchor="middle" class="tag mono">read-only</text>
+
+  <!-- Row 1 Nodes -->
+  <rect class="node" x="40" y="148" width="236" height="128" rx="10"/>
+  <circle cx="64" cy="176" r="4.5" fill="#2b7fff"/>
+  <text class="name" x="78" y="182">Desktop &amp; Web UI</text>
+  <text class="detail" x="60" y="210">Tauri v2 · React 19 · Flow</text>
+  <text class="caption" x="60" y="236">Map · Reader · Organic Mermaid</text>
+  <text class="caption" x="60" y="256">Tray owner · Connect · PATH</text>
+
+  <rect class="raised" x="356" y="148" width="256" height="128" rx="10"/>
+  <circle cx="380" cy="176" r="4.5" fill="#22c55e"/>
+  <text class="name" x="394" y="182">Hono server &amp; CLI</text>
+  <text class="detail mono" x="376" y="210">127.0.0.1:4717 · cli.mjs</text>
+  <text class="caption" x="376" y="236">Host/Origin + header guard</text>
+  <text class="caption" x="376" y="256">Single-instance · bundled Node</text>
+
+  <rect class="raised" x="692" y="148" width="250" height="128" rx="10"/>
+  <circle cx="716" cy="176" r="4.5" fill="#22c55e"/>
+  <text class="name" x="730" y="182">Scanner &amp; Audit</text>
+  <text class="detail" x="712" y="210">Graph · 39 rules · Search</text>
+  <text class="caption" x="712" y="236">Line-free SHA-1 dismissal keys</text>
+  <text class="caption" x="712" y="256">Zod schemas at boundaries</text>
+
+  <rect class="node" x="1020" y="148" width="220" height="128" rx="10"/>
+  <circle cx="1044" cy="176" r="4.5" fill="#ad46ff"/>
+  <text class="name" x="1058" y="182">Skills &amp; Projects</text>
+  <text class="detail mono" x="1040" y="210">~/.agents/ · --project</text>
+  <text class="caption" x="1040" y="236">Shared &amp; custom skill roots</text>
+  <text class="caption" x="1040" y="256">AGENTS.md · REGISTRY · notes</text>
+
+  <!-- Row 2 Nodes -->
+  <rect class="opt" x="40" y="382" width="236" height="128" rx="10"/>
+  <circle cx="64" cy="410" r="4.5" fill="#8e8e8e"/>
+  <text class="name" x="78" y="416">In-app Chat (opt.)</text>
+  <text class="detail" x="60" y="444">5 local agent CLIs</text>
+  <text class="caption" x="60" y="470">Claude · Codex · OpenCode</text>
+  <text class="caption" x="60" y="490">Antigravity · Gemini · proposals</text>
+
+  <rect class="node" x="356" y="382" width="256" height="128" rx="10"/>
+  <circle cx="380" cy="410" r="4.5" fill="#22c55e"/>
+  <text class="name" x="394" y="416">App data folder</text>
+  <text class="detail" x="376" y="444">Cross-OS per-user store</text>
+  <text class="caption" x="376" y="470">config.json + etag undo history</text>
+  <text class="caption" x="376" y="490">state.json · desktop.json · lock</text>
+
+  <rect class="gate" x="692" y="382" width="250" height="128" rx="10"/>
+  <circle cx="716" cy="410" r="4.5" fill="#f2b544"/>
+  <text class="name mono" x="730" y="416">describeServer()</text>
+  <text class="detail" x="712" y="444">Secret redaction gate</text>
+  <text class="caption" x="712" y="470">Drops args, env &amp; headers</text>
+  <text class="caption" x="712" y="490">Drops parser error quotes</text>
+
+  <rect class="node" x="1020" y="382" width="220" height="128" rx="10"/>
+  <circle cx="1044" cy="410" r="4.5" fill="#7ccf00"/>
+  <text class="name" x="1058" y="416">Provider configs</text>
+  <text class="detail" x="1040" y="444">6 agent harnesses</text>
+  <text class="caption" x="1040" y="470">Claude · Codex · Antigravity</text>
+  <text class="caption" x="1040" y="490">Gemini CLI · OpenCode · Cursor</text>
+
+  <!-- Swiss footer bar -->
+  <line x1="40" y1="546" x2="1240" y2="546" stroke="#1f1f1f" stroke-width="1"/>
+  <text x="40" y="574" class="tag mono">LOOPBACK 127.0.0.1:4717</text>
+  <text x="640" y="574" text-anchor="middle" class="tag mono">6 PROVIDERS · 39 AUDIT RULES · OXLINT BOUNDARIES</text>
+  <text x="1240" y="574" text-anchor="end" class="tag mono">23 BROWSER JOURNEYS VIA PNPM PROVE</text>
+</svg>

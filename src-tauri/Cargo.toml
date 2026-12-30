@@ -1,0 +1,33 @@
+[package]
+name = "skill-atlas-desktop"
+version = "0.1.0"
+description = "Skill Atlas desktop shell"
+license = "MIT"
+repository = "https://github.com/faqihxdev/skill-atlas"
+edition = "2021"
+# The newest Tauri set that builds on this toolchain. tauri 2.13 needs 1.92.
+rust-version = "1.91"
+publish = false
+
+[build-dependencies]
+tauri-build = { version = "=2.7.6", features = [] }
+
+[dependencies]
+tauri = { version = "=2.12.7", features = ["tray-icon"] }
+tauri-plugin-dialog = "=2.8.4"
+tauri-plugin-opener = "=2.7.3"
+tauri-plugin-single-instance = "=2.5.5"
+tauri-plugin-updater = "=2.14.1"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+[target.'cfg(windows)'.dependencies]
+win32job = "2.1"
+winreg = "0.56"
+
+[profile.release]
+lto = true
+opt-level = "s"
+codegen-units = 1
+panic = "abort"
+strip = true

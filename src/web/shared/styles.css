@@ -1,0 +1,2214 @@
+@import "tailwindcss";
+@import "@xyflow/react/dist/base.css";
+@import "@fontsource-variable/instrument-sans";
+@import "@fontsource-variable/source-sans-3";
+@import "@fontsource/ibm-plex-mono/latin-400.css";
+@import "@fontsource/ibm-plex-mono/latin-500.css";
+
+@theme {
+  --font-display: "Instrument Sans Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-sans: "Source Sans 3 Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, monospace;
+
+  /* Pure neutral greys on pure black. Tetradic hues name kinds; red and amber stay for findings
+     and lost/stale status; green is live; yellow marks matched search words. */
+  --color-canvas: #000000;
+  --color-surface: #0a0a0a;
+  --color-surface-elevated: #1c1c1c;
+  --color-hairline: #1f1f1f;
+  --color-edge: #333333;
+  /* Interactive boundary: 3.77:1 on #000, 3.07:1 on #1c1c1c (WCAG 1.4.11) */
+  --color-control-edge: #686868;
+  --color-ink-primary: #ffffff;
+  --color-ink: #e5e5e5;
+  --color-ink-secondary: #a3a3a3;
+  /* Lowest text grey: 6.41:1 on #000, 5.20:1 on #1c1c1c */
+  --color-ink-muted: #8e8e8e;
+  --color-mark: #6b6b6b;
+  /* Text on cards a filter leaves out: 6.41:1 on #000, 5.85:1 on the frame */
+  --color-ink-dim: #8e8e8e;
+
+  /* Map surfaces, one step each from the canvas: open group frame, resting card, raised card
+     (hovered or open). Ink-muted clears 4.5:1 up to the raised card (4.74:1); kind icons clear
+     3:1 on every step (purple, the lowest, 4.22:1 on the card, 3.77:1 raised). */
+  --color-map-frame: #0f0f0f;
+  --color-map-frame-edge: #333333;
+  --color-map-card: #1a1a1a;
+  --color-map-card-edge: #3a3a3a;
+  --color-map-card-raised: #242424;
+
+  /* Signals: each at least 5.75:1 on #000 and #1c1c1c */
+  --color-signal-error: #ff6b63;
+  --color-signal-warning: #f2b544;
+
+  /* Kind colours follow a tetradic rectangle in Tailwind v4 500 hues (blue/orange and
+     purple/lime complements), on icons, dots, lines and card washes only, never on text.
+     On #000 and #1c1c1c: purple 5.10 and 4.14, blue 5.58 and 4.53, lime 10.78 and 8.75,
+     orange 7.27 and 5.90. Notes take teal, apart from instruction files: 8.67 on #000, 7.18 on
+     the card, 6.41 raised, 5.86 on its own lit wash. Providers have no hue: their logos tell
+     them apart. */
+  --color-kind-provider: #ffffff;
+  --color-kind-provider-on-fill: #000000;
+  --color-kind-doc: #ad46ff;
+  --color-kind-note: #00bba7;
+  --color-kind-skill: #2b7fff;
+  --color-kind-mcp: #7ccf00;
+  --color-kind-tool: #ff6900;
+
+  /* Reader text accents, stepped lighter for text. Links (blue-400): 7.96:1 on #000, 6.46:1 on
+     #1c1c1c. Inline code (green-300): 9.48:1 or more on its pill over #000, #0a0a0a and #1c1c1c. */
+  --color-link: #51a2ff;
+  --color-code: #7bf1a8;
+
+  /* Matched search words: 13.71:1 with #000 text */
+  --color-search-mark: #facc15;
+
+  --shadow-popover: var(--elev-popover);
+  --shadow-dialog: var(--elev-dialog);
+  --ease-out-soft: cubic-bezier(0.22, 1, 0.36, 1);
+
+  /* The motion scale, mirrored in src/web/shared/utils/motion.ts. Fast: press and selection fills.
+     Base: hover, content fades, panel entrances, chevrons, fold opacity. Mid: popovers, dialogs,
+     panel width presets, zoom, fold height, tab indicators. Slow: group folds, the mobile sheet,
+     toasts and link draws. Nothing else in this file names a raw duration. */
+  --dur-fast: 100ms;
+  --dur-base: 160ms;
+  --dur-mid: 220ms;
+  --dur-slow: 320ms;
+  /* The first-load cascade: each lane, then each row in it, starts a step later. */
+  --stagger-lane: 70ms;
+  --stagger-row: 14ms;
+  /* Signal that runs outside the scale: steady drift of dashes along a diagram arrow
+     (24 px at 20 px/s). */
+  --dur-flow: 1.2s;
+  --default-transition-duration: var(--dur-base);
+  --default-transition-timing-function: var(--ease-out-soft);
+}
+
+/* Phones and touch screens: controls grow to a 44 px target. */
+@custom-variant touch {
+  @media (pointer: coarse), (max-width: 767px) {
+    @slot;
+  }
+}
+
+:root.light {
+  --color-canvas: #ffffff;
+  --color-surface: #f6f6f6;
+  --color-surface-elevated: #ececec;
+  --color-hairline: #e5e5e5;
+  --color-edge: #d0d0d0;
+  /* 3.72:1 on #fff, 3.14:1 on #ececec */
+  --color-control-edge: #858585;
+  --color-ink-primary: #000000;
+  --color-ink: #1a1a1a;
+  --color-ink-secondary: #525252;
+  /* Lowest text grey: 5.74:1 on #fff, 4.79:1 on #ececec */
+  --color-ink-muted: #666666;
+  /* 4.95:1 on #fff, 4.19:1 on #ececec (WCAG 1.4.11 for info marks) */
+  --color-mark: #707070;
+  /* 5.33:1 on #fff, 4.85:1 on the frame, lighter than ink-muted so kept cards stand out */
+  --color-ink-dim: #6b6b6b;
+
+  /* Grey steps down from white for the frame and the resting card; a raised card lifts back to
+     white with a black border. The card stops at #ececec, where orange icons still clear 3:1
+     (3.05:1). Ink-muted: 5.22:1 on the frame, 4.86:1 on the card. */
+  --color-map-frame: #f4f4f4;
+  --color-map-frame-edge: #d1d1d1;
+  --color-map-card: #ececec;
+  --color-map-card-edge: #c2c2c2;
+  --color-map-card-raised: #ffffff;
+
+  /* Each at least 4.6:1 on #fff and #ececec */
+  --color-signal-error: #c1271f;
+  --color-signal-warning: #8a5a00;
+
+  /* Tailwind v4 600 hues, with lime stepped to 700 so every icon clears 3:1 on #ececec and washes.
+     On #fff and #ececec: purple 5.54 and 4.68, blue 5.25 and 4.45, lime 4.98 and 4.22,
+     orange 3.60 and 3.04, teal (700) 5.36 and 4.54, and 4.53 on its own lit wash. */
+  --color-kind-provider: #000000;
+  --color-kind-provider-on-fill: #ffffff;
+  --color-kind-doc: #9810fa;
+  --color-kind-note: #00786f;
+  --color-kind-skill: #155dfc;
+  --color-kind-mcp: #497d00;
+  --color-kind-tool: #f54900;
+
+  /* Links (blue-700): 6.83:1 on #fff, 5.78:1 on #ececec. Inline code (green-800): 5.37:1 or more
+     on its pill over #fff, #f6f6f6 and #ececec. */
+  --color-link: #1447e6;
+  --color-code: #016630;
+  --code-fill: 8%;
+  /* Under the pointer a code link in a marked block still clears 4.5:1. */
+  --code-fill-hover: 14%;
+  --code-edge: 20%;
+
+  /* Matched search words: 15.93:1 with #000 text */
+  --color-search-mark: #fde047;
+  --elev-popover: 0 10px 28px -10px rgb(0 0 0 / 0.16), 0 1px 3px rgb(0 0 0 / 0.08);
+  --elev-dialog: 0 20px 48px -14px rgb(0 0 0 / 0.18), 0 2px 6px rgb(0 0 0 / 0.08);
+  /* A lit card lifts toward white, like a raised one; over the grey card the wash would take
+     orange below 3:1. */
+  --card-wash: 12%;
+  --card-wash-base: var(--color-canvas);
+  color-scheme: light;
+}
+
+:root {
+  color-scheme: dark;
+  --elev-popover: 0 12px 32px -8px rgb(0 0 0 / 0.6), 0 2px 6px rgb(0 0 0 / 0.4);
+  --elev-dialog: 0 24px 64px -12px rgb(0 0 0 / 0.7), 0 4px 12px rgb(0 0 0 / 0.5);
+  /* Inline code pills: a faint tint of the code colour, so the text still reads as text. */
+  --code-fill: 11%;
+  --code-fill-hover: 18%;
+  --code-edge: 24%;
+  /* 13% over the card keeps ink-muted at 4.58:1 on a lit skill's file count. */
+  --card-wash: 13%;
+  --card-wash-base: var(--color-map-card);
+}
+
+@layer base {
+  html,
+  body,
+  #root {
+    height: 100%;
+  }
+
+  body {
+    font-family: var(--font-sans);
+    font-size: 0.9375rem;
+    line-height: 1.5;
+    overflow: hidden;
+    font-variant-numeric: tabular-nums;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-ink-primary);
+    outline-offset: 2px;
+  }
+
+  ::selection {
+    background: color-mix(in srgb, var(--color-ink-primary) 22%, transparent);
+  }
+}
+
+.scroll-none,
+.scroll-viewport {
+  scrollbar-width: none;
+}
+
+.scroll-none::-webkit-scrollbar,
+.scroll-viewport::-webkit-scrollbar {
+  display: none;
+}
+
+/* Horizontal scrollers outside ScrollBox (the inspector tab strip) dissolve overflowing edges
+   straight into whatever surface sits behind them, only applying the mask when overflowing so
+   resting text keeps native subpixel antialiasing. */
+.scroll-fade-mask-x:is([data-overflow-x-start], [data-overflow-x-end]) {
+  --mask-l: 0px;
+  --mask-r: 0px;
+  mask-image: linear-gradient(
+    to right,
+    transparent,
+    #000 var(--mask-l),
+    #000 calc(100% - var(--mask-r)),
+    transparent
+  );
+}
+
+.scroll-fade-mask-x[data-overflow-x-start] {
+  --mask-l: 20px;
+}
+
+.scroll-fade-mask-x[data-overflow-x-end] {
+  --mask-r: 20px;
+}
+
+/* Keep keyboard-scrolled rows clear of vertical edge fades. */
+.scroll-root:has(> .scroll-fade[data-fade="top"]) > .scroll-viewport {
+  scroll-padding-top: var(--scroll-fade-size);
+}
+
+.scroll-root:has(> .scroll-fade[data-fade="bottom"]) > .scroll-viewport {
+  scroll-padding-bottom: var(--scroll-fade-size);
+}
+
+/* Draw inset focus rings for diagram and clipped scrollports above the z-10 edge fades.
+   Uses `outline` rather than `box-shadow` so forced colours keep it, and skips programmatic
+   location jumps (`[aria-current="location"][tabindex="-1"]`). */
+.scroll-root > :is(.mermaid-figure, .mermaid-lightbox):focus-visible,
+.scroll-root.overflow-hidden > .scroll-viewport:focus-visible {
+  outline: none;
+}
+
+.scroll-root:has(
+    > :is(.mermaid-figure, .mermaid-lightbox):focus-visible:not(
+        [aria-current="location"][tabindex="-1"]
+      )
+  )::after,
+.scroll-root.overflow-hidden:has(
+    > .scroll-viewport:focus-visible:not([aria-current="location"][tabindex="-1"])
+  )::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 20;
+  pointer-events: none;
+  border-radius: inherit;
+  outline: 2px solid var(--color-ink-primary);
+  outline-offset: -2px;
+}
+
+/* Compact edge fades dissolve overflowing content into the container's own background colour so
+   there is no contrasting halo on pure black or white. */
+.scroll-root {
+  position: relative;
+  --scroll-fade-bg: var(--color-canvas);
+  --scroll-fade-size: 20px;
+}
+
+.scroll-root[data-fade-bg="surface"] {
+  --scroll-fade-bg: var(--color-surface);
+}
+
+.scroll-root[data-fade-bg="elevated"],
+.scroll-root:has(> :is(.mermaid-figure, pre)[data-line-mark="true"]) {
+  --scroll-fade-bg: var(--color-surface-elevated);
+}
+
+.scroll-fade {
+  position: absolute;
+  pointer-events: none;
+  z-index: 10;
+  opacity: 0;
+  transition: opacity var(--dur-fast) var(--ease-out-soft);
+}
+
+.scroll-fade[data-fade="top"] {
+  inset-inline: 0;
+  top: 0;
+  height: var(--scroll-fade-size);
+  background: linear-gradient(
+    to bottom,
+    var(--scroll-fade-bg),
+    color-mix(in srgb, var(--scroll-fade-bg) 62%, transparent) 45%,
+    color-mix(in srgb, var(--scroll-fade-bg) 0%, transparent)
+  );
+}
+
+.scroll-fade[data-fade="bottom"] {
+  inset-inline: 0;
+  bottom: 0;
+  height: var(--scroll-fade-size);
+  background: linear-gradient(
+    to top,
+    var(--scroll-fade-bg),
+    color-mix(in srgb, var(--scroll-fade-bg) 62%, transparent) 45%,
+    color-mix(in srgb, var(--scroll-fade-bg) 0%, transparent)
+  );
+}
+
+.scroll-fade[data-fade="left"] {
+  inset-block: 0;
+  left: 0;
+  width: var(--scroll-fade-size);
+  background: linear-gradient(
+    to right,
+    var(--scroll-fade-bg),
+    color-mix(in srgb, var(--scroll-fade-bg) 62%, transparent) 45%,
+    color-mix(in srgb, var(--scroll-fade-bg) 0%, transparent)
+  );
+}
+
+.scroll-fade[data-fade="right"] {
+  inset-block: 0;
+  right: 0;
+  width: var(--scroll-fade-size);
+  background: linear-gradient(
+    to left,
+    var(--scroll-fade-bg),
+    color-mix(in srgb, var(--scroll-fade-bg) 62%, transparent) 45%,
+    color-mix(in srgb, var(--scroll-fade-bg) 0%, transparent)
+  );
+}
+
+.scroll-root[data-overflow-y-start] > .scroll-fade[data-fade="top"],
+.scroll-root[data-overflow-y-end] > .scroll-fade[data-fade="bottom"],
+.scroll-root[data-overflow-x-start] > .scroll-fade[data-fade="left"],
+.scroll-root[data-overflow-x-end] > .scroll-fade[data-fade="right"] {
+  opacity: 1;
+}
+
+/* Overlay scrollbars take zero layout space, stay hidden at rest, appear while scrolling or when
+   the pointer reaches the edge track, and remain draggable. */
+.scroll-bar {
+  position: absolute;
+  z-index: 30;
+  display: flex;
+  padding: 2px;
+  touch-action: none;
+  user-select: none;
+  opacity: 0;
+  transition: opacity var(--dur-mid) var(--ease-out-soft);
+}
+
+.scroll-bar[hidden] {
+  display: none;
+}
+
+.scroll-bar[data-orientation="vertical"] {
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: 10px;
+  justify-content: flex-end;
+}
+
+.scroll-bar[data-orientation="horizontal"] {
+  right: 0;
+  bottom: 0;
+  left: 0;
+  height: 10px;
+  align-items: flex-end;
+}
+
+.scroll-root[data-scroll-corner] > .scroll-bar[data-orientation="vertical"] {
+  bottom: 10px;
+}
+
+.scroll-root[data-scroll-corner] > .scroll-bar[data-orientation="horizontal"] {
+  right: 10px;
+}
+
+.scroll-bar[data-scrolling],
+.scroll-bar[data-dragging],
+.scroll-bar:hover,
+.scroll-bar:active {
+  opacity: 1;
+  transition-duration: var(--dur-fast);
+}
+
+.scroll-thumb {
+  border-radius: 9999px;
+  background-color: color-mix(in srgb, var(--color-control-edge) 72%, transparent);
+  will-change: transform;
+}
+
+.scroll-bar[data-orientation="vertical"] .scroll-thumb {
+  width: 4px;
+  transition:
+    width var(--dur-fast) var(--ease-out-soft),
+    background-color var(--dur-fast) var(--ease-out-soft);
+}
+
+.scroll-bar[data-orientation="horizontal"] .scroll-thumb {
+  height: 4px;
+  transition:
+    height var(--dur-fast) var(--ease-out-soft),
+    background-color var(--dur-fast) var(--ease-out-soft);
+}
+
+.scroll-bar[data-orientation="vertical"]:is(:hover, :active, [data-dragging]) .scroll-thumb {
+  width: 6px;
+}
+
+.scroll-bar[data-orientation="horizontal"]:is(:hover, :active, [data-dragging]) .scroll-thumb {
+  height: 6px;
+}
+
+.scroll-bar:hover .scroll-thumb {
+  background-color: var(--color-control-edge);
+}
+
+.scroll-bar:is(:active, [data-dragging]) .scroll-thumb {
+  background-color: var(--color-ink-secondary);
+}
+
+/* ---------- Graph ---------- */
+
+.react-flow {
+  --xy-background-color: var(--color-canvas);
+  --xy-background-pattern-color: var(--color-hairline);
+  background: var(--color-canvas);
+}
+
+.react-flow__node:focus-visible {
+  outline: none;
+}
+
+/* With a filter on, the cards it keeps lift with a firm frame so they stand clearly apart from
+   dimmed cards and any connected targets outside the highlight. */
+[data-filtering="true"] .atlas-card:not([data-dim="true"]):not([data-selected="true"]) {
+  border-color: var(--color-control-edge);
+}
+
+[data-filtering="true"]
+  .atlas-card:not([data-dim="true"]):not([data-selected="true"]):not([data-kind="provider"]) {
+  background-color: var(--color-map-card-raised);
+}
+
+/* Map geometry is fixed in px; marks shared with the rem-sized panels keep their size here. */
+:is(.atlas-card, .group-frame, .focus-bar-anim) .size-2 {
+  width: 8px;
+  height: 8px;
+}
+
+.react-flow__handle {
+  width: 1px;
+  height: 1px;
+  min-width: 0;
+  min-height: 0;
+  border: 0;
+  background: transparent;
+  pointer-events: none;
+}
+
+/* Only provider pills and the active hovered, focused or selected card ease their colours;
+   resting and dimmed cards snap so a single hover does not spawn transitions across the map. */
+.atlas-card:is([data-kind="provider"], :hover, :focus-visible, [data-selected="true"]),
+.atlas-card:has([data-card-main]:focus-visible) {
+  transition:
+    border-color var(--dur-base) var(--ease-out-soft),
+    background-color var(--dur-base) var(--ease-out-soft),
+    color var(--dur-base) var(--ease-out-soft),
+    opacity var(--dur-mid) var(--ease-out-soft),
+    box-shadow var(--dur-base) var(--ease-out-soft);
+}
+
+.atlas-card:is([data-kind="provider"], :hover, :focus-visible, [data-selected="true"]) > div,
+.atlas-card:has([data-card-main]:focus-visible) > div,
+.atlas-card:is([data-kind="provider"], :hover, :focus-visible, [data-selected="true"]) svg,
+.atlas-card:has([data-card-main]:focus-visible) svg {
+  transition: color var(--dur-base) var(--ease-out-soft);
+}
+
+/* Cards are filled a step above the canvas and the group frames, so each one reads as an object.
+   Under the pointer a card rises one more step. Provider pills keep their solid ink fill. */
+.atlas-card:not([data-kind="provider"]) {
+  border-color: var(--color-map-card-edge);
+  background-color: var(--color-map-card);
+  color: var(--color-ink);
+}
+
+/* A dotted border needs a firmer grey to read as a line. */
+.atlas-card[data-kind="tool"] {
+  border-color: var(--color-control-edge);
+}
+
+.atlas-card:not([data-kind="provider"]):hover {
+  border-color: var(--color-control-edge);
+  background-color: var(--color-map-card-raised);
+}
+
+.atlas-card[data-kind="tool"]:hover {
+  border-color: var(--color-ink-secondary);
+}
+
+/* Dimmed cards stay readable: text drops to the dim grey (AA), and the fill sinks to the frame's,
+   so they melt into their group and barely lift off the canvas. When a highlighted card's lit link
+   reaches a dimmed card outside the highlight, that target lifts gently without a colour wash. */
+.atlas-card[data-dim="true"]:not([data-connected="true"]):not([data-preview="true"]) {
+  border-color: var(--color-hairline) !important;
+  background-color: var(--color-map-frame) !important;
+}
+
+/* Inside a dimmed card or group, styles start from `data-fade`, not from the attributes it sums up.
+   A hover sets `data-connected` on every card it lights, and a rule leading from there would have
+   the browser restyle the contents of them all, though nothing in them changes. */
+.atlas-card[data-fade="full"] :is(div, span, svg) {
+  color: var(--color-ink-dim) !important;
+}
+
+.atlas-card[data-fade="full"] [data-severity-dot] {
+  background-color: var(--color-ink-dim) !important;
+}
+
+.atlas-card[data-fade="full"] [data-lens-mark] {
+  border-color: transparent !important;
+}
+
+/* Brand-coloured logos drop back to their monochrome silhouette on dimmed cards. */
+.atlas-card[data-fade] .logo-brand-fill {
+  opacity: 0;
+}
+
+/* Connected targets outside a highlight lift gently: keep the sunken frame fill and quieter
+   secondary text without a full colour wash, so highlighted cards stay unmistakably stronger. */
+.atlas-card[data-dim="true"][data-connected="true"]:not([data-kind="provider"]) {
+  border-color: var(--color-map-card-edge);
+  background-color: var(--color-map-frame);
+  color: var(--color-ink-secondary);
+}
+
+.atlas-card[data-fade~="linked"]:not([data-kind="provider"]) > div {
+  color: var(--color-ink-secondary);
+}
+
+.atlas-card[data-dim="true"][data-connected="true"][data-kind="provider"] {
+  border-color: var(--color-map-card-edge);
+  background-color: var(--color-map-frame);
+  color: var(--color-ink-secondary);
+}
+
+.atlas-card[data-fade~="linked"][data-kind="provider"] svg {
+  color: var(--color-ink-secondary) !important;
+}
+
+/* Map controls are map chrome: fixed in px like the cards, so large text cannot crowd the map. */
+.map-controls button {
+  height: 32px;
+}
+
+.map-controls button:not([data-wide-control]) {
+  width: 32px;
+}
+
+.map-controls button[data-wide-control] {
+  min-width: 32px;
+}
+
+@media (pointer: coarse), (max-width: 767px) {
+  .map-controls button {
+    height: 44px;
+  }
+
+  .map-controls button:not([data-wide-control]) {
+    width: 44px;
+  }
+
+  .map-controls button[data-wide-control] {
+    min-width: 44px;
+  }
+}
+
+/* One press for every control: fills ease on the fast step and the control dips to 97% while held.
+   Unlayered, so it wins over a `transition-colors` utility on the same element. */
+:is(.pressable, .map-controls button, [role="tab"]) {
+  transition-property: color, background-color, border-color, opacity, scale;
+  transition-duration: var(--dur-fast);
+  transition-timing-function: var(--ease-out-soft);
+}
+
+:is(.pressable, .map-controls button, [role="tab"]):active:not(
+    :disabled,
+    [aria-disabled="true"],
+    [data-press="row"]
+  ) {
+  scale: 0.97;
+}
+
+/* A finding's open button reaches across its whole row through `::after`. Scaled itself, it would
+   become that layer's containing block mid-press and pull the target out from under the pointer,
+   so the row dips instead. */
+[data-finding-row] {
+  transition-property: background-color, scale;
+  transition-duration: var(--dur-base), var(--dur-fast);
+  transition-timing-function: var(--ease-out-soft);
+}
+
+[data-finding-row]:has([data-press="row"]:active) {
+  scale: 0.97;
+}
+
+/* A menu or popover takes focus as it opens on press, which drops `:active` at once, so its trigger
+   dips once instead. Scoped to `aria-haspopup` + `aria-expanded="true"` because Base UI also sets
+   `data-popup-open` on tooltip triggers. */
+.pressable[aria-haspopup][aria-expanded="true"] {
+  animation: press-dip var(--dur-base) var(--ease-out-soft);
+}
+
+@keyframes press-dip {
+  from {
+    scale: 0.97;
+  }
+}
+
+/* Figures sit on the baseline at cap height, but their line box also holds descender room, so
+   `items-center` set an icon beside them about a pixel low. Trimmed to cap height and baseline,
+   the box is the figures' ink, and centring lines the two up. */
+.cap-box {
+  text-box-trim: trim-both;
+  text-box-edge: cap alphabetic;
+}
+
+/* A trimmed label that clips its overflow still paints the ascenders and descenders outside its
+   box; the ellipsis keeps cutting at the box's own edge. */
+.cap-box:is(.truncate, .overflow-clip) {
+  overflow: clip;
+  overflow-clip-margin: 0.35em;
+}
+
+/* Cards at the other end of a lit link fill with a wash of their kind colour. Their borders stay
+   grey: a coloured outline reads as a form field's state. Provider pills keep their solid fill. */
+.atlas-card[data-connected="true"]:not([data-dim="true"]):not([data-selected="true"]):not(
+    [data-stepped="true"]
+  ):not([data-preview="true"]):not([data-kind="provider"]) {
+  border-color: var(--color-control-edge);
+  background-color: color-mix(in srgb, var(--card-kind) var(--card-wash), var(--card-wash-base));
+}
+
+/* Under a Chat highlight without pointer hover, keep all highlighted cards visually uniform instead
+   of splitting matches that happen to link to the selected card into washed vs neutral fills. */
+[data-chat-highlight="true"][data-hovering="false"]
+  .atlas-card[data-connected="true"]:not([data-dim="true"]):not([data-selected="true"]):not(
+    [data-stepped="true"]
+  ):not([data-preview="true"]):not([data-kind="provider"]) {
+  background-color: var(--color-map-card-raised);
+}
+
+/* Spatial preview from Chat or Inspector: crisp neutral cue lighter than selection and stepping. */
+.atlas-card[data-preview="true"]:not([data-dim="true"]):not([data-kind="provider"]) {
+  border-color: var(--color-ink-primary);
+  background-color: var(--color-map-card-raised);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--color-ink-primary) 16%, transparent);
+}
+
+.atlas-card[data-preview="true"]:not([data-dim="true"])[data-kind="provider"] {
+  box-shadow:
+    0 0 0 2px var(--color-canvas),
+    0 0 0 3px var(--color-control-edge);
+}
+
+/* Previewing a dimmed card outside an active filter lifts it one step with a quiet dashed cue. */
+.atlas-card[data-dim="true"][data-preview="true"] {
+  border-color: var(--color-control-edge);
+  background-color: var(--color-map-card);
+  color: var(--color-ink);
+  outline: 1px dashed var(--color-control-edge);
+  outline-offset: 2px;
+}
+
+.atlas-card[data-fade~="preview"][data-kind="provider"] svg {
+  color: var(--color-ink-primary) !important;
+}
+
+.atlas-card[data-selected="true"]:not([data-dim="true"]) {
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--color-ink-primary) 14%, transparent);
+}
+
+.atlas-card[data-selected="true"]:not([data-dim="true"]):not([data-kind="provider"]) {
+  border-color: var(--color-ink-primary);
+  background-color: var(--color-map-card-raised);
+}
+
+/* A filter dims the open card like any other; a quiet outline still says which one is open. */
+.atlas-card[data-selected="true"][data-dim="true"] {
+  outline: 1px dashed var(--color-control-edge);
+  outline-offset: 3px;
+}
+
+/* Active stepped card: crisp neutral perimeter reticle separated by a 2 px cutout,
+   distinct from the soft selection halo and working cleanly on solid provider pills too. */
+.atlas-card[data-stepped="true"]:not([data-kind="provider"]) {
+  border-color: var(--color-ink-primary);
+  background-color: var(--color-map-card-raised);
+}
+
+.atlas-card[data-stepped="true"] {
+  box-shadow:
+    0 0 0 2px var(--color-canvas),
+    0 0 0 3.5px var(--color-ink-primary);
+}
+
+/* When the stepped card is also open in the Inspector, keep a faint selection halo outside the reticle. */
+.atlas-card[data-stepped="true"][data-selected="true"]:not([data-dim="true"]) {
+  box-shadow:
+    0 0 0 2px var(--color-canvas),
+    0 0 0 3.5px var(--color-ink-primary),
+    0 0 0 7px color-mix(in srgb, var(--color-ink-primary) 14%, transparent);
+}
+
+/* The solid focus ring always wins over a dimmed selected card's dashed outline, and sits outside filled provider pills. */
+.atlas-card:has([data-card-main]:focus-visible) {
+  outline: 2px solid var(--color-ink-primary);
+  outline-offset: 3px;
+}
+
+/* Push keyboard focus ring slightly wider when landing on a stepped card so both stay distinct. */
+.atlas-card[data-stepped="true"]:has([data-card-main]:focus-visible) {
+  outline-offset: 5px;
+}
+
+/* Cards that join the map later, such as the skills of a group being unfolded, fade in. */
+.atlas-card-fade {
+  animation: card-fade var(--dur-mid) var(--ease-out-soft) backwards;
+}
+
+@keyframes card-fade {
+  from {
+    opacity: 0;
+  }
+}
+
+/* A skill group is a grey panel behind its skills, a step off the canvas, with an even 1 px border
+   and a titled header ruled off from the cards. Folded, it becomes a bar filled like a card, which
+   links reach in place of the skills inside. */
+.group-frame {
+  border: 1px solid var(--color-map-frame-edge);
+  border-radius: 12px;
+  background-color: var(--color-map-frame);
+  transition:
+    border-color var(--dur-base) var(--ease-out-soft),
+    background-color var(--dur-base) var(--ease-out-soft),
+    box-shadow var(--dur-base) var(--ease-out-soft);
+}
+
+.group-head {
+  cursor: pointer;
+  border-radius: 11px;
+  color: var(--color-ink-primary);
+  transition:
+    color var(--dur-base) var(--ease-out-soft),
+    background-color var(--dur-base) var(--ease-out-soft);
+}
+
+.group-head :is(span, svg) {
+  transition: color var(--dur-base) var(--ease-out-soft);
+}
+
+.group-frame:not([data-folded="true"]) .group-head {
+  border-bottom: 1px solid var(--color-map-frame-edge);
+  border-radius: 11px 11px 0 0;
+}
+
+/* The chevron turns with the frame's fold, so this keeps rotate beside the colour change. */
+.group-head .group-chevron {
+  color: var(--color-ink-secondary);
+  transition:
+    color var(--dur-base) var(--ease-out-soft),
+    rotate var(--dur-slow) var(--ease-out-soft);
+}
+
+.group-head .group-count {
+  color: var(--color-ink-muted);
+}
+
+.group-head:hover .group-chevron {
+  color: var(--color-ink-primary);
+}
+
+.group-head .group-problems {
+  color: var(--color-ink-secondary);
+}
+
+.group-frame[data-folded="true"] {
+  border-color: var(--color-map-card-edge);
+  background-color: var(--color-map-card);
+}
+
+.group-frame[data-folded="true"]:has(.group-head:hover) {
+  border-color: var(--color-control-edge);
+  background-color: var(--color-map-card-raised);
+}
+
+/* An open frame's ring sits inside it, around the header only, so it never circles the cards. */
+.group-head:focus-visible {
+  outline: 2px solid var(--color-ink-primary);
+  outline-offset: -4px;
+}
+
+.group-frame[data-folded="true"] .group-head:focus-visible {
+  outline: none;
+}
+
+.group-frame[data-folded="true"]:has(.group-head:focus-visible) {
+  outline: 2px solid var(--color-ink-primary);
+  outline-offset: 3px;
+}
+
+[data-filtering="true"] .group-frame[data-folded="true"]:not([data-dim="true"]) {
+  border-color: var(--color-control-edge);
+}
+
+.group-frame[data-folded="true"][data-connected="true"]:not([data-dim="true"]):not(
+    [data-selected="true"]
+  ):not([data-preview="true"]) {
+  border-color: var(--color-control-edge);
+  background-color: color-mix(in srgb, var(--card-kind) var(--card-wash), var(--card-wash-base));
+}
+
+[data-chat-highlight="true"][data-hovering="false"]
+  .group-frame[data-folded="true"][data-connected="true"]:not([data-dim="true"]):not(
+    [data-selected="true"]
+  ):not([data-preview="true"]) {
+  background-color: var(--color-map-card-raised);
+}
+
+.group-frame[data-folded="true"][data-preview="true"]:not([data-dim="true"]) {
+  border-color: var(--color-ink-primary);
+  background-color: var(--color-map-card-raised);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--color-ink-primary) 16%, transparent);
+}
+
+.group-frame[data-folded="true"][data-dim="true"][data-preview="true"] {
+  border-color: var(--color-control-edge);
+  background-color: var(--color-map-card);
+  outline: 1px dashed var(--color-control-edge);
+  outline-offset: 2px;
+}
+
+.group-frame[data-folded="true"][data-fade~="preview"] .group-head {
+  color: var(--color-ink);
+}
+
+.group-frame:not([data-folded="true"])[data-preview="true"] {
+  border-color: var(--color-control-edge);
+}
+
+.group-frame:not([data-folded="true"])[data-preview="true"] .group-head {
+  background-color: var(--color-map-card);
+}
+
+.group-frame[data-folded="true"][data-selected="true"]:not([data-dim="true"]) {
+  border-color: var(--color-ink-primary);
+  background-color: var(--color-map-card-raised);
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--color-ink-primary) 14%, transparent);
+}
+
+/* Like dimmed cards, a group a filter leaves out changes colour, not opacity: its border and rule
+   fade to a hairline and a folded bar sinks to the frame's fill, lifting with a soft wash when a
+   highlighted card's lit link reaches it. */
+.group-frame[data-dim="true"]:not([data-folded="true"][data-connected="true"]):not(
+    [data-preview="true"]
+  ) {
+  border-color: var(--color-hairline);
+  background-color: var(--color-map-frame);
+}
+
+.group-frame[data-fade="full"] .group-head {
+  border-bottom-color: var(--color-hairline);
+}
+
+.group-frame[data-fade="full"] .group-head :is(span, svg) {
+  color: var(--color-ink-dim);
+  font-weight: 500;
+}
+
+.group-frame[data-fade="full"] [data-severity-dot] {
+  background-color: var(--color-ink-dim);
+}
+
+.group-frame[data-folded="true"][data-dim="true"][data-connected="true"] {
+  border-color: var(--color-map-card-edge);
+  background-color: var(--color-map-frame);
+}
+
+.group-frame[data-folded="true"][data-fade~="linked"] .group-head {
+  color: var(--color-ink-secondary);
+}
+
+/* Lit links attach to a card's edge with one centred dot. It transitions in and out on the same
+   element so quick pointer brushes smoothly reverse without flashing bright. */
+.atlas-port {
+  fill: var(--port-color, var(--color-ink-primary));
+  opacity: 0;
+  transition: opacity var(--dur-base) var(--ease-out-soft);
+}
+
+.atlas-port[data-active="true"] {
+  opacity: 1;
+  @starting-style {
+    opacity: 0;
+  }
+}
+
+.atlas-port-retract {
+  opacity: 0;
+}
+
+/* Links appear only on hover, focus or selection, coloured by the connected card's kind.
+   One stable element transitions stroke-dashoffset outward on mount and smoothly reverses from
+   its current drawn fraction when departing, so brushing over a card never flashes full lines. */
+.atlas-edge {
+  fill: none;
+  stroke: var(--edge-color, var(--color-ink-primary));
+  stroke-width: 1.6;
+  stroke-dasharray: 1.02 1.02;
+  stroke-dashoffset: 0;
+  transition: stroke-dashoffset var(--dur-slow) var(--ease-out-soft);
+  @starting-style {
+    stroke-dashoffset: 1.02;
+  }
+}
+
+/* Wiring (loads, registers, lists) stays thinner than what files say. */
+.atlas-edge[data-structural="true"] {
+  stroke-width: 1.2;
+}
+
+.atlas-edge-retract {
+  stroke-dashoffset: 1.02;
+  transition: stroke-dashoffset var(--dur-base) var(--ease-out-soft);
+}
+
+/* Links stand where the cards will come to rest, so while the map glides to a new layout they
+   wait undrawn, and then draw as they do on hover. */
+[data-gliding] .atlas-edge {
+  stroke-dashoffset: 1.02;
+  transition: none;
+}
+
+[data-gliding] .atlas-port {
+  opacity: 0;
+  transition: none;
+}
+
+@keyframes node-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+/* Backwards fill only: once a card has landed, no animation keeps holding its transform. */
+.atlas-enter .atlas-card-wrap {
+  animation: node-in var(--dur-slow) var(--ease-out-soft) backwards;
+  animation-delay: calc(var(--lane, 0) * var(--stagger-lane) + var(--row, 0) * var(--stagger-row));
+}
+
+/* ---------- Motion primitives ---------- */
+
+@keyframes fade-up {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* Content that appears in place rises 4 px as it fades in. The summary and details panels use
+   panel-in when one replaces the other. */
+.fade-up,
+.panel-in {
+  animation: fade-up var(--dur-base) var(--ease-out-soft) backwards;
+}
+
+@keyframes content-fade {
+  from {
+    opacity: 0;
+  }
+}
+
+/* Content swapped where it stands, such as a tab's panel, fades without moving. */
+.content-fade {
+  animation: content-fade var(--dur-base) var(--ease-out-soft) backwards;
+}
+
+/* A fold opens and shuts by its content's own height. Closed content stays hidden after the fold
+   shuts, so it leaves find-in-page and copied text too. */
+.fold {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  visibility: hidden;
+  transition:
+    grid-template-rows var(--dur-mid) var(--ease-out-soft),
+    opacity var(--dur-base) var(--ease-out-soft),
+    visibility var(--dur-mid);
+}
+
+.fold[data-open="true"] {
+  grid-template-rows: 1fr;
+  opacity: 1;
+  visibility: visible;
+}
+
+.fold > .fold-inner {
+  min-height: 0;
+  overflow: hidden;
+}
+
+/* The side panel's shell: the mobile sheet eases between heights, and on wide screens a preset or
+   keyboard width eases too, while a pointer drag stays direct. */
+.panel-shell {
+  transition: flex-basis var(--dur-slow) var(--ease-out-soft);
+}
+
+@media (min-width: 768px) {
+  .panel-shell[data-width-animate="true"] {
+    transition: width var(--dur-mid) var(--ease-out-soft);
+  }
+
+  .chat-rail:is([data-width-animate="true"], [data-phase="closing"]) {
+    transition:
+      width var(--dur-mid) var(--ease-out-soft),
+      opacity var(--dur-mid) var(--ease-out-soft);
+  }
+
+  .chat-rail:is([data-phase="enter"], [data-phase="closing"]) {
+    width: 0;
+    opacity: 0;
+  }
+
+  /* While the rail opens and closes, Chat keeps its full width, so its text never wraps again on
+     the way. The delay lets go of that width once the rail is open. */
+  .chat-rail-body {
+    min-width: 0;
+    transition-property: min-width;
+    transition-delay: var(--dur-mid);
+  }
+
+  .chat-rail:is([data-phase="enter"], [data-phase="closing"]) .chat-rail-body {
+    min-width: calc(var(--chat-width) - 1px);
+    transition: none;
+  }
+}
+
+/* A theme switch flips every colour in one frame (see applyTheme), then the page crossfades as
+   one picture. */
+.theme-switching,
+.theme-switching *,
+.theme-switching *::before,
+.theme-switching *::after {
+  transition: none !important;
+}
+
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation-duration: var(--dur-base);
+  animation-timing-function: var(--ease-out-soft);
+}
+
+@keyframes pop {
+  0% {
+    transform: scale(0.6);
+    opacity: 0;
+  }
+  60% {
+    transform: scale(1.12);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+.pop {
+  animation: pop var(--dur-mid) var(--ease-out-soft) backwards;
+}
+
+/* A translucent scrim without backdrop blur keeps typing in the palette from re-blurring the map. */
+.overlay-backdrop {
+  background: color-mix(in srgb, var(--color-canvas) 74%, transparent);
+  transition: opacity var(--dur-mid) var(--ease-out-soft);
+}
+
+.overlay-backdrop[data-starting-style],
+.overlay-backdrop[data-ending-style] {
+  opacity: 0;
+}
+
+.overlay-popup {
+  transition:
+    opacity var(--dur-base) var(--ease-out-soft),
+    transform var(--dur-mid) var(--ease-out-soft);
+}
+
+.overlay-popup[data-starting-style],
+.overlay-popup[data-ending-style] {
+  opacity: 0;
+  transform: translateY(-6px) scale(0.985);
+}
+
+.overlay-popup[data-side="top"]:is([data-starting-style], [data-ending-style]) {
+  transform: translateY(6px) scale(0.985);
+}
+
+/* Base UI plays no entrance for a dialog that mounts already open, as Search does when it is asked
+   for before its code is here. */
+@starting-style {
+  .overlay-backdrop {
+    opacity: 0;
+  }
+
+  .overlay-popup:not([data-side]) {
+    opacity: 0;
+    transform: translateY(-6px) scale(0.985);
+  }
+}
+
+/* Desktop Map Focus Bar entrance and exit driven by `usePresence`. */
+.focus-bar-anim {
+  transition:
+    opacity var(--dur-base) var(--ease-out-soft),
+    transform var(--dur-base) var(--ease-out-soft);
+}
+
+.focus-bar-anim[data-phase="enter"] {
+  opacity: 0;
+  transform: translateY(-4px);
+}
+
+.focus-bar-anim[data-phase="closing"] {
+  opacity: 0;
+  transform: translateY(-4px);
+  transition-duration: var(--dur-fast);
+}
+
+/* The cue for previewed cards that are out of sight. It glides along its edge of the map from one
+   preview to the next. */
+.offscreen-cue {
+  transition:
+    opacity var(--dur-base) var(--ease-out-soft),
+    translate var(--dur-base) var(--ease-out-soft);
+}
+
+.offscreen-cue[data-phase="closing"] {
+  opacity: 0;
+  transition-duration: var(--dur-fast);
+}
+
+/* Minimized Chat's pill, `Jump to latest` and the floating panel, driven by `usePresence`. */
+.chat-pill-anim {
+  transform-origin: bottom right;
+  transition:
+    opacity var(--dur-base) var(--ease-out-soft),
+    transform var(--dur-base) var(--ease-out-soft);
+}
+
+.chat-pill-anim[data-phase="enter"] {
+  opacity: 0;
+  transform: translateY(6px) scale(0.96);
+}
+
+.chat-pill-anim[data-phase="closing"] {
+  opacity: 0;
+  transform: translateY(6px) scale(0.96);
+  transition-duration: var(--dur-fast);
+}
+
+@media (min-width: 768px) {
+  .chat-panel-anim {
+    transform-origin: bottom right;
+    transition:
+      opacity var(--dur-mid) var(--ease-out-soft),
+      transform var(--dur-mid) var(--ease-out-soft);
+  }
+
+  .chat-panel-anim[data-phase="enter"] {
+    opacity: 0;
+    transform: translateY(8px) scale(0.985);
+  }
+
+  .chat-panel-anim[data-phase="closing"] {
+    opacity: 0;
+    transform: translateY(6px) scale(0.985);
+    transition-duration: var(--dur-base);
+  }
+
+  [data-chat-panel][data-size-animate="true"] {
+    transition:
+      opacity var(--dur-mid) var(--ease-out-soft),
+      transform var(--dur-mid) var(--ease-out-soft),
+      width var(--dur-mid) var(--ease-out-soft),
+      height var(--dur-mid) var(--ease-out-soft);
+  }
+}
+
+/* Opacity-only avoids a late compositor teardown snap on fractional DPI when a transform ends. */
+.tip {
+  transition: opacity var(--dur-fast) var(--ease-out-soft);
+}
+
+.tip[data-starting-style],
+.tip[data-ending-style] {
+  opacity: 0;
+}
+
+/* ---------- Rendered Markdown ---------- */
+
+.prose {
+  font-size: 0.9375rem;
+  line-height: 1.65;
+  color: var(--color-ink);
+  /* break-word wraps long paths without shrinking table columns mid-word. */
+  overflow-wrap: break-word;
+}
+
+/* One centred reading column so frontmatter, prose, rules, tables and diagrams share the same
+   edges, filling narrow and wide presets cleanly and balancing margins when dragged wider. */
+.prose:not(.ask-answer) {
+  max-width: 46rem;
+  margin-inline: auto;
+}
+
+.prose code:not(pre code) {
+  overflow-wrap: anywhere;
+}
+
+/* Higher specificity than `.prose code:not(pre code)` so table cells keep sensible min-content
+   widths and scroll sideways inside `.table-wrap` instead of slicing paths mid-word. */
+.prose :is(td, th) :is(code:not(pre code), a, a code:not(pre code)) {
+  overflow-wrap: break-word;
+  word-break: normal;
+  white-space: normal;
+}
+
+.prose :is(td, th) code[data-short] {
+  white-space: nowrap;
+}
+
+.prose td:has(> code, > a > code) {
+  min-width: 4.5rem;
+  max-width: 22rem;
+}
+
+.prose .md-h1,
+.prose .md-h2,
+.prose .md-h3,
+.prose .md-h4 {
+  font-family: var(--font-display);
+  color: var(--color-ink-primary);
+  font-weight: 600;
+  letter-spacing: -0.015em;
+  line-height: 1.28;
+}
+
+.prose .md-h1 {
+  font-size: 1.375rem;
+  letter-spacing: -0.02em;
+  margin: 1.5em 0 0.55em;
+}
+
+.prose .md-h2 {
+  font-size: 1.125rem;
+  margin: 1.75em 0 0.5em;
+  padding-bottom: 0.32em;
+  border-bottom: 1px solid var(--color-hairline);
+}
+
+.prose .md-h3 {
+  font-size: 1rem;
+  margin: 1.45em 0 0.4em;
+}
+
+.prose .md-h4 {
+  font-size: 0.9375rem;
+  margin: 1.25em 0 0.3em;
+}
+
+.prose :is(.md-h1, .md-h2, .md-h3) + :is(.md-h2, .md-h3, .md-h4) {
+  margin-top: 0.85em;
+}
+
+.prose p,
+.prose ul,
+.prose ol,
+.prose .code-block,
+.prose blockquote {
+  margin: 0.8em 0;
+}
+
+.prose > :first-child {
+  margin-top: 0;
+}
+
+.prose ul {
+  list-style: disc;
+  padding-left: 1.3em;
+}
+
+.prose ol {
+  list-style: decimal;
+  padding-left: 1.5em;
+}
+
+.prose li {
+  margin: 0.3em 0;
+  line-height: 1.6;
+}
+
+.prose li > p {
+  margin: 0.35em 0;
+}
+
+.prose li > :is(ul, ol) {
+  margin: 0.3em 0;
+}
+
+.prose ul:has(> li > input[type="checkbox"]) {
+  list-style: none;
+  padding-left: 0.25em;
+}
+
+.prose li > input[type="checkbox"] {
+  margin-right: 0.5em;
+  accent-color: var(--color-ink-primary);
+}
+
+.prose li::marker {
+  color: var(--color-mark);
+}
+
+/* The frontmatter card lays out its own lists, and these rules sit outside Tailwind's layers. */
+.prose [data-frontmatter-card] :is(ul, ol) {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.prose [data-frontmatter-card] li {
+  margin: 0;
+  line-height: inherit;
+}
+
+/* Links take the link blue with a faint underline of the same hue that firms up under the pointer,
+   so they read apart from body text without shouting. */
+.prose a {
+  color: var(--color-link);
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, var(--color-link) 40%, transparent);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+  transition: text-decoration-color var(--dur-base) var(--ease-out-soft);
+}
+
+.prose a:hover {
+  text-decoration-color: var(--color-link);
+}
+
+.prose strong {
+  color: var(--color-ink-primary);
+  font-weight: 600;
+}
+
+.prose code {
+  font-family: var(--font-mono);
+  font-size: 0.84em;
+}
+
+/* Inline code is a small pill tinted with the code colour; fenced blocks stay neutral. */
+.prose code:not(pre code) {
+  color: var(--color-code);
+  background: color-mix(in srgb, var(--color-code) var(--code-fill), transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--color-code) var(--code-edge), transparent);
+  border-radius: 4px;
+  padding: 0.1em 0.3em;
+  /* Each line of a wrapped path is a whole pill, not one pill cut open at the line's end. */
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+}
+
+/* Code inside a link is part of the link; its pill border carries the cue without a colliding underline. */
+.prose a:has(> code:not(pre code)) {
+  text-decoration: none;
+}
+
+.prose a code:not(pre code) {
+  color: inherit;
+  background: color-mix(in srgb, var(--color-link) var(--code-fill), transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--color-link) var(--code-edge), transparent);
+  transition:
+    background-color var(--dur-base) var(--ease-out-soft),
+    box-shadow var(--dur-base) var(--ease-out-soft);
+}
+
+.prose a:is(:hover, :focus-visible) code:not(pre code) {
+  background: color-mix(in srgb, var(--color-link) var(--code-fill-hover), transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--color-link) 60%, transparent);
+}
+
+.prose .broken-link code,
+.prose [data-stale-atlas-link] code {
+  color: inherit;
+  background: var(--color-surface-elevated);
+  box-shadow: none;
+}
+
+/* One frame holds the header row and the code, and only the code scrolls sideways. */
+.prose .code-block {
+  --code-bg: var(--color-surface);
+  --code-rule: var(--color-hairline);
+  --copy-size: min(1.75rem, 36px);
+  position: relative;
+  isolation: isolate;
+  contain: style;
+  border: 1px solid var(--color-hairline);
+  border-radius: 8px;
+  background: var(--code-bg);
+}
+
+/* Chat sits on bg-surface, so fenced code sinks to canvas. */
+.prose.ask-answer .code-block {
+  --code-bg: var(--color-canvas);
+  border-color: var(--color-edge);
+}
+
+.prose .code-block:has([data-line-mark="true"]) {
+  --code-bg: var(--color-surface-elevated);
+  --code-rule: var(--color-edge);
+  border-color: var(--color-control-edge);
+}
+
+.prose .code-block > .scroll-root {
+  border-radius: 7px;
+}
+
+.prose .code-head {
+  display: flex;
+  align-items: center;
+  min-height: calc(var(--copy-size) + 5px);
+  padding: 2px 7px 2px 14px;
+  border-bottom: 1px solid var(--code-rule);
+  color: var(--color-ink-muted);
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  line-height: 1.5;
+  user-select: none;
+}
+
+.prose .code-head + .scroll-root {
+  border-radius: 0 0 7px 7px;
+}
+
+.prose .code-copy {
+  display: flex;
+  margin-left: auto;
+  padding-left: 8px;
+}
+
+@media (pointer: coarse), (max-width: 767px) {
+  .prose .code-block {
+    --copy-size: 44px;
+  }
+
+  .prose .code-head {
+    min-height: 45px;
+    padding-block: 0;
+    padding-right: 0;
+  }
+}
+
+@media (pointer: fine) and (min-width: 768px) {
+  .prose .code-copy {
+    transition: opacity var(--dur-fast) var(--ease-out-soft);
+  }
+
+  .prose .code-block:not(:hover, :has(:focus-visible)) .code-copy {
+    opacity: 0;
+  }
+
+  .prose .code-head[data-bare] {
+    display: contents;
+  }
+
+  .prose .code-head[data-bare] + .scroll-root {
+    border-radius: 7px;
+  }
+
+  /* Centred on line 1. The fill runs to the frame and feathers into the code, so wide lines never
+     show past the button. */
+  .prose .code-head[data-bare] > .code-copy {
+    position: absolute;
+    top: calc(12px + (1.55 * 0.8125rem - var(--copy-size)) / 2);
+    right: 0;
+    z-index: 1;
+    padding: 0 7px 0 20px;
+    background: linear-gradient(to right, transparent, var(--code-bg) 18px);
+  }
+
+  /* Lets the end of a wide line scroll clear of that button. */
+  .prose .code-head[data-bare] + .scroll-root code {
+    padding-right: calc(var(--copy-size) + 13px);
+  }
+}
+
+.prose pre {
+  padding: 12px 14px;
+  line-height: 1.55;
+}
+
+.prose pre code {
+  display: block;
+  background: none;
+  padding: 0;
+  font-size: 0.8125rem;
+  white-space: pre;
+  overflow-wrap: normal;
+}
+
+.prose blockquote {
+  border-left: 2px solid var(--color-edge);
+  padding-left: 1em;
+  color: var(--color-ink-secondary);
+}
+
+.prose hr {
+  border: 0;
+  border-top: 1px solid var(--color-hairline);
+  margin: 1.6em 0;
+}
+
+/* A table sits in a rounded frame that scrolls sideways when the table is wider than the panel.
+   Dissolve overflowing horizontal edges with a mask on the scrollport so the filled header row
+   and canvas body rows fade identically without cutting a solid-colour notch into <th>; the
+   ::after ring keeps the outer 1 px frame crisp along masked edges. */
+.prose .scroll-table {
+  container-type: inline-size;
+  contain: style;
+  margin: 1em 0;
+}
+
+.prose .scroll-table > .table-wrap {
+  margin: 0;
+}
+
+.prose .scroll-table:is([data-overflow-x-start], [data-overflow-x-end]) > .table-wrap {
+  --mask-l: 0px;
+  --mask-r: 0px;
+  mask-image: linear-gradient(
+    to right,
+    transparent 0,
+    #000 var(--mask-l),
+    #000 calc(100% - var(--mask-r)),
+    transparent 100%
+  );
+}
+
+.prose .scroll-table:is([data-overflow-x-start], [data-overflow-x-end])::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  border: 1px solid var(--color-edge);
+  border-radius: 8px;
+}
+
+/* Draw the keyboard focus ring on the unmasked parent frame so the edge mask never clips it. */
+.prose .scroll-table > .table-wrap:focus-visible {
+  outline: none;
+}
+
+.prose .scroll-table:has(> .table-wrap:focus-visible)::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 20;
+  pointer-events: none;
+  border-radius: 8px;
+  outline: 2px solid var(--color-ink-primary);
+  outline-offset: 2px;
+}
+
+.prose .scroll-table[data-overflow-x-start] > .table-wrap {
+  --mask-l: 20px;
+}
+
+.prose .scroll-table[data-overflow-x-end] > .table-wrap {
+  --mask-r: 20px;
+}
+
+.prose .table-wrap {
+  border: 1px solid var(--color-edge);
+  border-radius: 8px;
+  overflow-x: auto;
+  margin: 1em 0;
+}
+
+.prose table {
+  border-collapse: separate;
+  border-spacing: 0;
+  font-size: 0.84375rem;
+  line-height: 1.48;
+  margin: 0;
+  min-width: 100%;
+}
+
+.prose th,
+.prose td {
+  border-bottom: 1px solid var(--color-hairline);
+  padding: 7px 12px;
+  text-align: left;
+  vertical-align: top;
+}
+
+/* The frame draws the outer edge, so the last row has no divider of its own. */
+.prose table > :last-child > tr:last-child > :is(th, td) {
+  border-bottom: 0;
+}
+
+.prose table > :first-child > tr:first-child > :is(th, td):first-child {
+  border-top-left-radius: 7px;
+}
+
+.prose table > :first-child > tr:first-child > :is(th, td):last-child {
+  border-top-right-radius: 7px;
+}
+
+.prose table > :last-child > tr:last-child > :is(th, td):first-child {
+  border-bottom-left-radius: 7px;
+}
+
+.prose table > :last-child > tr:last-child > :is(th, td):last-child {
+  border-bottom-right-radius: 7px;
+}
+
+/* Keep the first column readable without squeezing middle code columns inside scrollable tables. */
+.prose tr:has(> :nth-child(2)) > :is(th, td):first-child {
+  min-width: 4.5rem;
+}
+
+.prose th {
+  background: var(--color-surface);
+  border-bottom-color: var(--color-edge);
+  color: var(--color-ink-secondary);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.prose.ask-answer :is(.chat-h3, .chat-h4, .chat-h5) {
+  font-family: var(--font-display);
+  color: var(--color-ink-primary);
+  letter-spacing: -0.015em;
+  line-height: 1.3;
+}
+
+.prose.ask-answer .chat-h3 {
+  font-size: 1.0625rem;
+  font-weight: 600;
+  margin: 1.25rem 0 0.4rem;
+}
+
+.prose.ask-answer .chat-h4 {
+  font-size: 0.9375rem;
+  font-weight: 600;
+  margin: 0.875rem 0 0.3rem;
+}
+
+.prose.ask-answer .chat-h5 {
+  font-size: 0.875rem;
+  font-weight: 500;
+  margin: 0.75rem 0 0.25rem;
+}
+
+.prose.ask-answer :is(.chat-h3, .chat-h4) + :is(.chat-h4, .chat-h5) {
+  margin-top: 0.5rem;
+}
+
+/* Chat sits on bg-surface, so table headers lift to elevated. */
+.prose.ask-answer th {
+  background: var(--color-surface-elevated);
+}
+
+/* Keep short path/code cells crisp in compact Chat tables while allowing horizontal scroll. */
+.prose.ask-answer :is(td, th) {
+  padding: 6px 10px;
+}
+
+/* Inline finding callout placed in document flow above the marked block, list item or table row. */
+.prose .finding-callout-slot {
+  margin: 0.75em 0 0.4em;
+}
+
+.prose li[data-finding-callout-item="true"] {
+  list-style: none;
+  counter-increment: list-item 0;
+  margin: 0.5em 0 0.35em -1.3em;
+  padding: 0;
+}
+
+.prose ol > li[data-finding-callout-item="true"] {
+  margin-left: -1.5em;
+}
+
+.prose li[data-finding-callout-item="true"] > .finding-callout-slot {
+  margin: 0;
+}
+
+.prose tr[data-finding-callout-row="true"] > td {
+  padding: 8px 10px 4px;
+  border-bottom: 0;
+  background: var(--color-canvas);
+}
+
+.prose tr[data-finding-callout-row="true"] .finding-callout-slot {
+  position: sticky;
+  left: 10px;
+  width: min(100%, calc(100cqi - 22px));
+  margin: 0;
+}
+
+.prose tr[data-finding-callout-row="true"] [data-finding-callout] {
+  border: 0;
+  border-radius: 0;
+  padding: 2px 2px 4px;
+}
+
+.prose [data-finding-callout] code:not(pre code),
+[data-finding-callout] code {
+  color: var(--color-ink-primary);
+  background: var(--color-surface);
+  box-shadow: inset 0 0 0 1px var(--color-edge);
+  border-radius: 4px;
+  padding: 0.05em 0.3em;
+  overflow-wrap: anywhere;
+}
+
+/* Quiet mark on the block holding a line opened from a finding, link, or fallback search hit. */
+.prose :is(h1, h2, h3, h4, h5, h6, p, blockquote, hr)[data-line-mark="true"] {
+  background: var(--color-surface-elevated);
+  box-shadow: inset 0 0 0 1px var(--color-control-edge);
+  border-radius: 6px;
+  margin-inline: -0.625rem;
+  padding: 0.3rem 0.625rem;
+  outline: none;
+}
+
+.prose li[data-line-mark="true"] {
+  background: var(--color-surface-elevated);
+  box-shadow: inset 0 0 0 1px var(--color-control-edge);
+  border-radius: 6px;
+  padding: 0.2rem 0.5rem;
+  outline: none;
+}
+
+.prose .mermaid-wrap:has(.mermaid-figure[data-line-mark="true"]) {
+  border-color: var(--color-control-edge);
+}
+
+.prose .mermaid-figure[data-line-mark="true"] {
+  --scroll-cue-bg: var(--color-surface-elevated);
+}
+
+.prose tr[data-line-mark="true"] {
+  outline: none;
+}
+
+/* A marked row draws its 1 px perimeter inside its cells, so nothing shifts and no line doubles
+   the frame's. */
+.prose tr[data-line-mark="true"] > :is(th, td) {
+  background: var(--color-surface-elevated);
+  background-clip: padding-box;
+  border-bottom-color: transparent;
+  box-shadow:
+    inset 0 1px 0 var(--color-control-edge),
+    inset 0 -1px 0 var(--color-control-edge);
+  color: var(--color-ink-primary);
+}
+
+.prose tr[data-line-mark="true"] > :is(th, td):first-child {
+  box-shadow:
+    inset 0 1px 0 var(--color-control-edge),
+    inset 0 -1px 0 var(--color-control-edge),
+    inset 1px 0 0 var(--color-control-edge);
+}
+
+.prose tr[data-line-mark="true"] > :is(th, td):last-child {
+  box-shadow:
+    inset 0 1px 0 var(--color-control-edge),
+    inset 0 -1px 0 var(--color-control-edge),
+    inset -1px 0 0 var(--color-control-edge);
+}
+
+.prose tr[data-line-mark="true"] > :is(th, td):only-child {
+  box-shadow: inset 0 0 0 1px var(--color-control-edge);
+}
+
+/* One-shot neutral arrival breath when jumping to a located block, table row, code line or search hit. */
+@keyframes locate-arrive {
+  from {
+    box-shadow:
+      inset 0 0 0 1px var(--color-ink-primary),
+      0 0 0 3px color-mix(in srgb, var(--color-ink-primary) 16%, transparent);
+  }
+  to {
+    box-shadow:
+      inset 0 0 0 1px var(--color-control-edge),
+      0 0 0 0px transparent;
+  }
+}
+
+@keyframes locate-arrive-border {
+  from {
+    border-color: var(--color-ink-primary);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-ink-primary) 16%, transparent);
+  }
+  to {
+    border-color: var(--color-control-edge);
+    box-shadow: 0 0 0 0px transparent;
+  }
+}
+
+@keyframes locate-arrive-row {
+  from {
+    background-color: color-mix(
+      in srgb,
+      var(--color-ink-primary) 12%,
+      var(--color-surface-elevated)
+    );
+  }
+  to {
+    background-color: var(--color-surface-elevated);
+  }
+}
+
+@keyframes locate-arrive-words {
+  from {
+    background-color: color-mix(in srgb, var(--color-ink-primary) 8%, transparent);
+  }
+  to {
+    background-color: transparent;
+  }
+}
+
+.prose
+  :is(
+    h1,
+    h2,
+    h3,
+    h4,
+    h5,
+    h6,
+    p,
+    blockquote,
+    hr,
+    li
+  )[data-line-mark="true"][aria-current="location"],
+[data-code-view] [data-line-mark="true"][aria-current="location"],
+[data-finding-row][data-line-mark="true"][aria-current="location"] {
+  animation: locate-arrive var(--dur-slow) var(--ease-out-soft);
+}
+
+.prose .frontmatter-box[data-line-mark="true"][aria-current="location"],
+.prose :is(.code-block, .mermaid-wrap):has([data-line-mark="true"][aria-current="location"]) {
+  animation: locate-arrive-border var(--dur-slow) var(--ease-out-soft);
+}
+
+.prose tr[data-line-mark="true"][aria-current="location"] > :is(th, td) {
+  animation: locate-arrive-row var(--dur-slow) var(--ease-out-soft);
+}
+
+[data-line-mark="words"][aria-current="location"]:not(tr),
+.prose tr[data-line-mark="words"][aria-current="location"] > :is(th, td) {
+  animation: locate-arrive-words var(--dur-slow) var(--ease-out-soft);
+}
+
+/* Programmatic focus lands on non-tabbable located blocks without drawing a ring; keyboard Tab still shows focus. */
+[aria-current="location"][tabindex="-1"]:focus,
+[aria-current="location"][tabindex="-1"]:focus-visible,
+[aria-current="location"]:focus:not(:focus-visible) {
+  outline: none;
+}
+
+/* Word marks for "Inside files" search results, matching the palette's snippet marks. */
+::highlight(search-match) {
+  background-color: var(--color-search-mark);
+  color: #000000;
+  text-decoration: underline;
+  text-decoration-color: #000000;
+  text-decoration-thickness: 1.5px;
+  text-underline-offset: 2px;
+}
+
+.mermaid-figure[data-pannable="true"],
+.mermaid-lightbox[data-pannable="true"] {
+  cursor: grab;
+  user-select: none;
+}
+
+.mermaid-figure[data-dragging="true"],
+.mermaid-lightbox[data-dragging="true"] {
+  cursor: grabbing;
+  user-select: none;
+}
+
+.mermaid-figure svg {
+  display: block;
+  width: 100%;
+  min-width: var(--diagram-min-w, auto);
+  max-width: var(--diagram-w, 100%) !important;
+  height: auto;
+  margin-inline: auto;
+}
+
+.mermaid-figure {
+  background-color: var(--scroll-cue-bg, var(--color-canvas));
+}
+
+.mermaid-wrap:has(.mermaid-figure[data-pannable="true"]) .mermaid-pan-hint,
+.mermaid-lightbox-dialog:has(.mermaid-lightbox[data-pannable="true"]) .mermaid-lightbox-pan-hint {
+  display: inline;
+}
+
+.mermaid-figure svg :is(g, rect, polygon, circle, path),
+.mermaid-lightbox svg :is(g, rect, polygon, circle, path) {
+  filter: none !important;
+}
+
+/* Diagram surfaces follow the map: quiet neutral borders (>= 3:1 even on marked blocks), pure
+   Tailwind role fills (200 in light, rich 900/950 tones in dark), and crisp yes/no branch text. */
+.mermaid-figure,
+.mermaid-lightbox {
+  --diagram-edge: var(--color-control-edge);
+  --diagram-entry-bg: #172a6b;
+  --diagram-decision-bg: #542204;
+  --diagram-terminal-bg: #361275;
+  --diagram-data-bg: #053b39;
+  --diagram-branch-yes: #7bf1a8;
+  --diagram-branch-no: #ffa2a2;
+}
+
+:root.light :is(.mermaid-figure, .mermaid-lightbox) {
+  --diagram-edge: #7a7a7a;
+  --diagram-entry-bg: #bedbff;
+  --diagram-decision-bg: #fee685;
+  --diagram-terminal-bg: #ddd6ff;
+  --diagram-data-bg: #96f7e4;
+  --diagram-branch-yes: #007a55;
+  --diagram-branch-no: #c10007;
+}
+
+/* Override Mermaid's linear-gradient node border so all four sides stay quiet and >= 3:1. */
+.mermaid-figure svg .node :is(rect, polygon, circle, ellipse, path),
+.mermaid-lightbox svg .node :is(rect, polygon, circle, ellipse, path) {
+  stroke: var(--diagram-edge) !important;
+}
+
+[data-diagram-role="entry"] {
+  --diagram-role-bg: var(--diagram-entry-bg);
+}
+
+[data-diagram-role="decision"] {
+  --diagram-role-bg: var(--diagram-decision-bg);
+}
+
+[data-diagram-role="terminal"] {
+  --diagram-role-bg: var(--diagram-terminal-bg);
+}
+
+[data-diagram-role="data"] {
+  --diagram-role-bg: var(--diagram-data-bg);
+}
+
+.mermaid-figure
+  svg
+  :is(.node, a):is(
+    [data-diagram-role="decision"],
+    [data-diagram-role="data"],
+    [data-diagram-role="entry"],
+    [data-diagram-role="terminal"]
+  )
+  :is(rect, polygon, circle, ellipse, path),
+.mermaid-lightbox
+  svg
+  :is(.node, a):is(
+    [data-diagram-role="decision"],
+    [data-diagram-role="data"],
+    [data-diagram-role="entry"],
+    [data-diagram-role="terminal"]
+  )
+  :is(rect, polygon, circle, ellipse, path) {
+  fill: var(--diagram-role-bg) !important;
+  stroke: var(--diagram-edge) !important;
+}
+
+/* Edge labels stay quieter than box text; "yes" and "no" branches take clean green and red. Each
+   sits on one pill of the diagram's own surface (sized in FLOWCHART_CSS), so a line passing under
+   it stops short of the words without leaving a visible patch, on marked diagrams too. */
+:is(.mermaid-figure, .mermaid-lightbox)
+  svg[aria-roledescription^="flowchart"]
+  .edgeLabel
+  .labelBkg {
+  background-color: var(--scroll-cue-bg, var(--color-canvas)) !important;
+}
+
+.mermaid-figure[data-line-mark="true"]
+  svg[aria-roledescription^="flowchart"]
+  .cluster
+  rect:not([style*="fill"]) {
+  fill: var(--scroll-cue-bg, var(--color-canvas)) !important;
+}
+
+:is(.mermaid-figure, .mermaid-lightbox)
+  svg[aria-roledescription^="flowchart"]
+  .edgeLabel
+  :is(span, p) {
+  color: var(--color-ink-secondary) !important;
+  background-color: transparent !important;
+}
+
+:is(.mermaid-figure, .mermaid-lightbox) svg .edgeLabel[data-branch="yes"] :is(span, p) {
+  color: var(--diagram-branch-yes) !important;
+}
+
+:is(.mermaid-figure, .mermaid-lightbox) svg .edgeLabel[data-branch="no"] :is(span, p) {
+  color: var(--diagram-branch-no) !important;
+}
+
+/* Hoisted out of every Mermaid SVG's <style> (see stripSvgKeyframes in mermaidRender.ts) so
+   inserting a diagram never mutates the document's keyframes map and restyles the whole page. */
+@keyframes edge-animation-frame {
+  from {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes dash {
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes diagram-flow {
+  from {
+    stroke-dashoffset: 0;
+  }
+  to {
+    stroke-dashoffset: -24;
+  }
+}
+
+@keyframes diagram-flow-reverse {
+  from {
+    stroke-dashoffset: 0;
+  }
+  to {
+    stroke-dashoffset: 24;
+  }
+}
+
+/* Continuous same-width directional streaks on single-direction flowchart arrows:
+   4 px dash + 20 px gap (24 px period) at 20 px/s = 1.2 s, 50% ink shift. */
+:is(.mermaid-figure, .mermaid-lightbox) svg .diagram-flow-streak {
+  fill: none !important;
+  stroke: var(--color-ink-primary) !important;
+  stroke-width: 1px !important;
+  stroke-linecap: butt;
+  stroke-dasharray: 4 20;
+  opacity: 0.5;
+  pointer-events: none;
+  animation: diagram-flow var(--dur-flow) linear infinite;
+}
+
+:is(.mermaid-figure, .mermaid-lightbox) svg .diagram-flow-streak.diagram-flow-thick {
+  stroke-width: 3.5px !important;
+}
+
+:is(.mermaid-figure, .mermaid-lightbox) svg .diagram-flow-streak.diagram-flow-reverse {
+  animation-name: diagram-flow-reverse;
+}
+
+@media (min-width: 768px) {
+  [data-toast-viewport] {
+    transition:
+      right var(--dur-mid) var(--ease-out-soft),
+      bottom var(--dur-mid) var(--ease-out-soft);
+  }
+
+  [data-toast-viewport][data-chat-resizing="true"] {
+    transition: none;
+  }
+}
+
+.toast {
+  transition:
+    opacity var(--dur-mid) var(--ease-out-soft),
+    transform var(--dur-slow) var(--ease-out-soft);
+}
+
+.toast[data-starting-style],
+.toast[data-ending-style] {
+  opacity: 0;
+  transform: translateY(12px);
+}
+
+.prose .broken-link {
+  display: inline;
+  font: inherit;
+  text-align: inherit;
+  color: var(--color-ink-secondary);
+  text-decoration: underline dotted;
+  text-decoration-color: var(--color-signal-warning);
+  text-underline-offset: 3px;
+  cursor: help;
+}
+
+@media (pointer: coarse), (max-width: 767px) {
+  /* Inline-block with positive vertical padding clears 44 px tap height without overlapping adjacent lines. */
+  .prose .broken-link {
+    display: inline-block;
+    max-width: 100%;
+    padding-block: 10px;
+  }
+
+  /* Table cells sit at 13.5 px (~20 px line height), so they need 12 px vertical padding to clear 44 px. */
+  .prose :is(td, th) .broken-link {
+    padding-block: 12px;
+  }
+}
+
+.prose .broken-link svg {
+  color: var(--color-signal-warning);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 1ms !important;
+    animation-delay: 0ms !important;
+    animation-iteration-count: 1 !important;
+    transition: none !important;
+  }
+
+  /* Skip entrance slides altogether under reduced motion so cards never flash an 8 px jump, and
+     let panels, folds and content appear in place at once. */
+  .atlas-enter .atlas-card-wrap,
+  .atlas-card-fade,
+  .fade-up,
+  .panel-in,
+  .content-fade,
+  [data-line-mark],
+  [data-line-mark] > :is(th, td),
+  .prose :is(.code-block, .mermaid-wrap):has([data-line-mark="true"]) {
+    animation: none !important;
+  }
+
+  /* A pressed control keeps its size. */
+  :is(.pressable, .map-controls button, [role="tab"]):active:not(:disabled, [aria-disabled="true"]),
+  [data-finding-row]:has([data-press="row"]:active) {
+    scale: 1;
+  }
+
+  .pressable[aria-haspopup][aria-expanded="true"] {
+    animation: none !important;
+  }
+
+  /* Mermaid measures labels synchronously in a hidden container; a 1ms animation makes
+     Chromium report pre-layout geometry and inflates diagrams several times over. */
+  [id^="dmermaid-"],
+  [id^="dmermaid-"] *,
+  .mermaid-figure svg,
+  .mermaid-figure svg *,
+  .mermaid-lightbox svg,
+  .mermaid-lightbox svg * {
+    animation-duration: 0s !important;
+  }
+
+  :is(.mermaid-figure, .mermaid-lightbox) svg .diagram-flow-streak {
+    display: none;
+    animation: none !important;
+  }
+}
+
+/* The frameless desktop window draws its controls over the top right corner (DesktopChrome), so
+   the docked Chat header keeps its own buttons clear of them. On macOS the system buttons sit in
+   a strip above the page. Browsers never set data-desktop. */
+:root[data-desktop="windows"],
+:root[data-desktop="linux"] {
+  --desktop-controls-width: 10.75rem;
+}
+:root[data-desktop] [data-chat-mode="docked"] > header {
+  padding-right: calc(12px + var(--desktop-controls-width, 0px));
+}
+:root[data-desktop="macos"] body {
+  padding-top: 1.75rem;
+}

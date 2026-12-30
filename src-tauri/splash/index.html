@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="color-scheme" content="dark light" />
+    <title>Skill Atlas</title>
+    <style>
+      html,
+      body {
+        height: 100%;
+        margin: 0;
+        background: #000;
+        color: #a3a3a3;
+        font:
+          13px system-ui,
+          sans-serif;
+      }
+      @media (prefers-color-scheme: light) {
+        html,
+        body {
+          background: #fff;
+          color: #525252;
+        }
+      }
+      body {
+        display: grid;
+        place-items: center;
+      }
+    </style>
+  </head>
+  <body data-tauri-drag-region>
+    <p role="status">Starting Skill Atlas…</p>
+  </body>
+</html>
