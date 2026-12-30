@@ -3,7 +3,7 @@ import type { Box } from "../../shared/hooks/useAnimatedBoxes.ts";
 import { useOnChange } from "../../shared/hooks/useOnChange.ts";
 import { useTimers } from "../../shared/hooks/useTimers.ts";
 import { KIND_COLOR, type KindHue } from "../../shared/ui/Marks.tsx";
-import { DUR_BASE, motionMs, prefersReducedMotion } from "../../shared/utils/motion.ts";
+import { DUR_LINK_RETRACT, motionMs, prefersReducedMotion } from "../../shared/utils/motion.ts";
 import { GROUP_HEAD } from "./layout.ts";
 import { linkShape, portLayout, shapeIntersectsRect, type Point, type Shape } from "./linkShape.ts";
 import type { LinkEnd, VisualEdge } from "./model.ts";
@@ -323,7 +323,7 @@ export function EdgeLayer({
           return next.length === current.leaving.length ? current : { ...current, leaving: next };
         });
       },
-      motionMs(DUR_BASE) + 60,
+      motionMs(DUR_LINK_RETRACT) + 60,
     );
   });
 

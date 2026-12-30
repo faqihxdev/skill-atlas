@@ -9,8 +9,12 @@ export const DUR_FAST = 100;
 export const DUR_BASE = 160;
 /** Popovers, dialogs, panel width presets, zoom, fold height and tab indicators. */
 export const DUR_MID = 220;
-/** Group fold tweens, the mobile sheet, toasts and link draws. */
+/** Group fold tweens, the mobile sheet and toasts. */
 export const DUR_SLOW = 320;
+/** Map connecting link draw-in (`--dur-link-draw`). */
+export const DUR_LINK_DRAW = 520;
+/** Map connecting link retract (`--dur-link-retract`). */
+export const DUR_LINK_RETRACT = 240;
 /** First-load lane cascade step (`--stagger-lane`). */
 export const STAGGER_LANE = 70;
 /** First-load row cascade step (`--stagger-row`). */

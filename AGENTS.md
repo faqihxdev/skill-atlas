@@ -38,7 +38,7 @@ See [docs/design.md](docs/design.md) and [SECURITY.md](SECURITY.md).
 
 ## Rules for this codebase
 
-- The server, the UI and the `config` commands only read the folders they audit and write only to the data folder (`config.json`, its `config.history.json` and `config.lock`, `desktop.json`, dismissals, an empty folder for Chat). Only the `install-skill`, `uninstall-skill` and `autostart` CLI commands, and the desktop app's explicit Start at login, Connect external agents and Add to PATH controls, write elsewhere, and only when a person or agent asks.
+- The server, the UI and the `config` commands only read the folders they audit and write only to the data folder (`config.json`, its `config.history.json` and `config.lock`, `desktop.json`, dismissals, an empty folder for Chat). Only the `install-skill`, `uninstall-skill` and `autostart` CLI commands, and the desktop app's explicit Start at login, CLI & agents (reusable skill install and Add to PATH) controls, write elsewhere, and only when a person or agent asks.
 - Every config write goes through `ConfigStore` in `src/server/features/config/store.ts` with the checks in `checks.ts` beside it, so the settings page, Chat proposals and `skill-atlas config` share one etag, schema and undo history. The CLI reaches server features only through `src/server/app/cliSupport.ts`.
 - `<dataDir>/instance.json` is how a launcher finds the running server. Never probe ports to guess, and never print its `controlToken`.
 - MCP configs hold tokens. `describeServer` in `src/server/features/scan/providers.ts` is the one place that reads a server entry. It returns the executable name or the URL origin, and nothing else may leave it.

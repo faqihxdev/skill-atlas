@@ -105,9 +105,9 @@ function FirstVisitHint({ index }: { index: AtlasIndex }) {
           wrap
           className="px-2"
           data-preferences-opener
-          onClick={() => openPreferences("agent")}
+          onClick={() => openPreferences("looks")}
         >
-          Connect agents & folders…
+          Folders & preferences…
         </Button>
       </div>
     </div>

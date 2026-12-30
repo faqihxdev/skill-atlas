@@ -368,8 +368,8 @@ function buildItems(
   );
   action(
     "connect-agents",
-    "Connect external agents & CLI",
-    { icon: Settings2, hint: "Setup · PATH · Skills", landing: "preferences" },
+    "CLI & external agents",
+    { icon: Settings2, hint: "Prompt · PATH · Skill", landing: "preferences" },
     () => window.setTimeout(() => ui().openPreferences("agent"), 0),
     { searchOnly: true },
   );
