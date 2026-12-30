@@ -121,7 +121,7 @@ async function main() {
   const expectedCommit = headShortSha();
   if (!installOnly) {
     run("pnpm", ["install", "--frozen-lockfile"]);
-    run("pnpm", ["desktop:build"]);
+    run("pnpm", ["desktop:build:nsis"]);
   }
 
   const localAppData = process.env["LOCALAPPDATA"] ?? path.join(os.homedir(), "AppData", "Local");

@@ -37,6 +37,7 @@ import {
 import ReactMarkdown, { defaultUrlTransform, type Components } from "react-markdown";
 import { CHAT_MAX_LENGTH, hasFiles, type ChatAction } from "../../../shared/atlas.ts";
 import { ATLAS_SCHEME, parseAtlasHref, type AtlasLink } from "../../../shared/atlasLinks.ts";
+import { reportError } from "../../shared/api/report.ts";
 import { useOnChange } from "../../shared/hooks/useOnChange.ts";
 import { usePresence } from "../../shared/hooks/usePresence.ts";
 import { usePreserveChatFocus } from "../../shared/hooks/usePreserveChatFocus.ts";
@@ -62,6 +63,7 @@ import { Tip } from "../../shared/ui/Tip.tsx";
 import { useHasVisibleUndo } from "../../shared/ui/Toasts.tsx";
 import type { AtlasIndex } from "../../shared/utils/atlasIndex.ts";
 import { executeChatAction } from "../../shared/utils/chatActions.ts";
+import { desktop } from "../../shared/utils/desktop.ts";
 import { defaultFile } from "../../shared/utils/files.ts";
 import { CHAT_TOGGLE, focusFirstSoon, focusSoon } from "../../shared/utils/focus.ts";
 import { plural } from "../../shared/utils/format.ts";
@@ -1385,6 +1387,8 @@ export function ChatPanel({
   );
 
   if (!isFloating) {
+    const dockedDragBridge =
+      presentation === "docked" && desktop && desktop.platform !== "macos" ? desktop : null;
     return (
       <section
         ref={panelRef}
@@ -1394,6 +1398,22 @@ export function ChatPanel({
         aria-label={chatToggleLabel(agentLabel)}
         className={`flex min-h-0 flex-1 flex-col overflow-hidden bg-surface ${isDesktop ? "" : "content-fade"}`}
       >
+        {dockedDragBridge ? (
+          <div
+            aria-hidden="true"
+            title="Drag to move. Double-click to maximize."
+            className="h-[32px] shrink-0 cursor-default select-none"
+            onMouseDown={(event) => {
+              if (event.button !== 0) return;
+              event.preventDefault();
+              (event.detail >= 2
+                ? dockedDragBridge.toggleMaximize
+                : dockedDragBridge.startDragging)().catch((error: unknown) =>
+                reportError("desktop-window", error),
+              );
+            }}
+          />
+        ) : null}
         {desktopHeader}
         {bodyAndComposer}
       </section>

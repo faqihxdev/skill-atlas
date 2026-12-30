@@ -35,6 +35,7 @@
     "desktop:sidecar": "node scripts/prepare-sidecar.mjs",
     "desktop:dev": "pnpm build && pnpm desktop:sidecar && cargo run --manifest-path src-tauri/Cargo.toml",
     "desktop:build": "pnpm build && pnpm desktop:sidecar && pnpm dlx @tauri-apps/cli@2.12.6 build",
+    "desktop:build:nsis": "pnpm build && pnpm desktop:sidecar && pnpm dlx @tauri-apps/cli@2.12.6 build --bundles nsis",
     "desktop:deploy": "node scripts/deploy-desktop.mjs"
   },
   "devDependencies": {

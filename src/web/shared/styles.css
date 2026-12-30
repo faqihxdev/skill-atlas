@@ -2201,15 +2201,18 @@
   }
 }
 
-/* The frameless desktop window reserves a slim title bar across the top (DesktopChrome) so window
-   controls sit on their own row above docked Chat and map controls. Browsers never set data-desktop. */
+/* On Windows/Linux the frameless window controls float borderlessly in the top-right corner
+   (32px tall), keeping Findings and the map full-bleed while docked Chat lowers its header
+   below them. On macOS the system buttons sit in a 28px strip above the page. Browsers never
+   set data-desktop. */
 :root[data-desktop="windows"],
 :root[data-desktop="linux"] {
-  --desktop-titlebar-height: 32px;
+  --desktop-chrome-height: 32px;
 }
 :root[data-desktop="macos"] {
   --desktop-titlebar-height: 28px;
+  --desktop-chrome-height: 28px;
 }
-:root[data-desktop] body {
+:root[data-desktop="macos"] body {
   padding-top: var(--desktop-titlebar-height);
 }
