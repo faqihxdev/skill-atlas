@@ -4,6 +4,7 @@ import { useRef, useState } from "react";
 import type { MarkdownHeading } from "../../../shared/markdownHeadings.ts";
 import { ScrollBox } from "../../shared/ui/ScrollBox.tsx";
 import { Tip } from "../../shared/ui/Tip.tsx";
+import { POPOVER_COLLISION_PADDING } from "../../shared/utils/desktop.ts";
 import { headingInView, moveByArrowKeys } from "../../shared/utils/focus.ts";
 
 const INDENT_REM = 0.75;
@@ -62,7 +63,12 @@ export function SectionOutline({
         </Tip>
       </span>
       <Popover.Portal>
-        <Popover.Positioner anchor={anchor} sideOffset={6} collisionPadding={12} className="z-50">
+        <Popover.Positioner
+          anchor={anchor}
+          sideOffset={6}
+          collisionPadding={POPOVER_COLLISION_PADDING}
+          className="z-50"
+        >
           <Popover.Popup
             aria-label="Sections"
             initialFocus={() => currentRef.current}

@@ -24,7 +24,7 @@ import { ToastRegion, undoLatest } from "../shared/ui/Toasts.tsx";
 import type { AtlasIndex } from "../shared/utils/atlasIndex.ts";
 import { computeChatLayout, type ChatLayout } from "../shared/utils/chatLayout.ts";
 import { copyNodeForChat } from "../shared/utils/clipboard.ts";
-import { DESKTOP_CONTROLS_WIDTH_PX, desktop } from "../shared/utils/desktop.ts";
+import { desktop, DESKTOP_TITLEBAR_HEIGHT_PX } from "../shared/utils/desktop.ts";
 import {
   CHAT_TOGGLE,
   closeDetails,
@@ -580,9 +580,10 @@ export function App() {
     typeof document === "undefined"
       ? 16
       : Number.parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
+  const contentHeight = Math.max(0, windowHeight - DESKTOP_TITLEBAR_HEIGHT_PX);
   const chatLayout = computeChatLayout({
     windowWidth,
-    windowHeight,
+    windowHeight: contentHeight,
     panelWidth: hidePanel ? 0 : panelWidth,
     chatMode,
     chatDockedWidth,
@@ -592,13 +593,12 @@ export function App() {
     chatEmpty,
     rootFontPx,
     topChromeBottomPx,
-    desktopControlsPx: desktop && desktop.platform !== "macos" ? DESKTOP_CONTROLS_WIDTH_PX : 0,
   });
   const isMobile = chatLayout.presentation === "mobile-tab";
   const mobileChatActive = isMobile && chatVisible;
   const emptySetup = hidePanel && !mobileChatActive;
   const shortLandscapeKey =
-    isMobile && windowHeight < 500
+    isMobile && contentHeight < 500
       ? chatVisible
         ? "chat"
         : selectedId !== null

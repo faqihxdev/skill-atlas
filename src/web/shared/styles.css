@@ -2201,16 +2201,15 @@
   }
 }
 
-/* The frameless desktop window draws its controls over the top right corner (DesktopChrome), so
-   the docked Chat header keeps its own buttons clear of them. On macOS the system buttons sit in
-   a strip above the page. Browsers never set data-desktop. */
+/* The frameless desktop window reserves a slim title bar across the top (DesktopChrome) so window
+   controls sit on their own row above docked Chat and map controls. Browsers never set data-desktop. */
 :root[data-desktop="windows"],
 :root[data-desktop="linux"] {
-  --desktop-controls-width: 172px;
+  --desktop-titlebar-height: 32px;
 }
-:root[data-desktop] [data-chat-mode="docked"] > header {
-  padding-right: calc(12px + var(--desktop-controls-width, 0px));
+:root[data-desktop="macos"] {
+  --desktop-titlebar-height: 28px;
 }
-:root[data-desktop="macos"] body {
-  padding-top: 1.75rem;
+:root[data-desktop] body {
+  padding-top: var(--desktop-titlebar-height);
 }

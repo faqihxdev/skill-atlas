@@ -33,7 +33,6 @@ import {
 } from "../../shared/utils/atlasIndex.ts";
 import type { ChatLayout } from "../../shared/utils/chatLayout.ts";
 import { CHAT_SETUP_PROMPT } from "../../shared/utils/chatPrompt.ts";
-import { desktop } from "../../shared/utils/desktop.ts";
 import {
   cardSelector,
   focusFirstSoon,
@@ -2172,13 +2171,10 @@ function GraphCanvas({
           </ViewportPortal>
         </ReactFlow>
       </div>
-      {/* Top-left aligned controls; notices sit to their right on wide canvases and wrap below on narrow ones.
-          On Windows/Linux desktop, reserve right padding for the fixed 172 px frameless window controls. */}
+      {/* Top-left aligned controls; notices sit to their right on wide canvases and wrap below on narrow ones. */}
       <div
         ref={topChromeRef}
-        className={`pointer-events-none absolute inset-x-[12px] top-[12px] z-10 flex flex-wrap items-start justify-start gap-[8px] ${
-          desktop && desktop.platform !== "macos" ? "pr-[180px]" : ""
-        }`}
+        className="pointer-events-none absolute inset-x-[12px] top-[12px] z-10 flex flex-wrap items-start justify-start gap-[8px]"
       >
         <div
           className={`pointer-events-auto max-w-full shrink-0 transition-opacity duration-(--dur-base) ${

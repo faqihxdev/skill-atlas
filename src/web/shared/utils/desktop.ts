@@ -83,8 +83,16 @@ declare global {
   }
 }
 
-/** Width of DesktopChrome's frameless Windows/Linux caption overlay (40px grip + 3 × 44px buttons). */
-export const DESKTOP_CONTROLS_WIDTH_PX = 172;
-
 export const desktop: DesktopBridge | null =
   typeof window === "undefined" ? null : (window.__SKILL_ATLAS_DESKTOP__ ?? null);
+
+/** Height reserved at the top of the frameless desktop window (32px Windows/Linux, 28px macOS, 0 browser). */
+export const DESKTOP_TITLEBAR_HEIGHT_PX = desktop ? (desktop.platform === "macos" ? 28 : 32) : 0;
+
+/** Collision padding for floating popovers, menus and tooltips, keeping their top edge clear of DesktopChrome. */
+export const POPOVER_COLLISION_PADDING = {
+  top: 12 + DESKTOP_TITLEBAR_HEIGHT_PX,
+  right: 12,
+  bottom: 12,
+  left: 12,
+};

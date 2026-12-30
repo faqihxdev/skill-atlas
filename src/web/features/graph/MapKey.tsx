@@ -15,6 +15,7 @@ import {
 import { KIND_COLOR, PROVIDER_ON_FILL_TEXT, SeverityMark } from "../../shared/ui/Marks.tsx";
 import { ScrollBox } from "../../shared/ui/ScrollBox.tsx";
 import { Kbd, Tip } from "../../shared/ui/Tip.tsx";
+import { POPOVER_COLLISION_PADDING } from "../../shared/utils/desktop.ts";
 
 const SHORTCUTS: readonly { label: string; keys: readonly string[] }[] = [
   { label: "Search", keys: ["Ctrl K", "/"] },
@@ -112,7 +113,7 @@ export function MapKey() {
           side="bottom"
           align="start"
           sideOffset={10}
-          collisionPadding={12}
+          collisionPadding={POPOVER_COLLISION_PADDING}
           className="z-50"
         >
           <Popover.Popup
