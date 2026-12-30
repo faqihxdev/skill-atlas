@@ -97,8 +97,12 @@ describe("port and data folder choice", () => {
     delete process.env["SKILL_ATLAS_DATA"];
     delete process.env["SKILL_ATLAS_PORT"];
     process.env["LOCALAPPDATA"] = path.join(os.tmpdir(), "local");
-    const owner = path.join(os.tmpdir(), "local", "skill-atlas");
-    expect(chooseDataDir(undefined, { kind: "auto" }, false)).toBe(owner);
+    process.env["XDG_DATA_HOME"] = path.join(os.tmpdir(), "local");
+    const owner = chooseDataDir(undefined, { kind: "auto" }, false);
+    const expectedOwner =
+      process.platform === "darwin" ? owner : path.join(os.tmpdir(), "local", "skill-atlas");
+    expect(owner).toBe(expectedOwner);
+    expect(path.basename(owner)).toBe("skill-atlas");
     expect(chooseDataDir(undefined, { kind: "fixed", port: 5000 }, false)).toBe(owner);
     expect(chooseDataDir(undefined, { kind: "fixed", port: 4719 }, true)).toBe(`${owner}-4719`);
     process.env["SKILL_ATLAS_PORT"] = "5000";

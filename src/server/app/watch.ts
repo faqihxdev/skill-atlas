@@ -178,15 +178,28 @@ export class Watcher {
     entry.watcher.close();
   }
 
-  private ensureAttached(target: string, options: WatchOptions): void {
+  private refreshLinuxRecursiveRoots(): void {
+    if (process.platform !== "linux") return;
+    // On Linux, Node's recursive fs.watch follows symlinks and keeps an inotify watch on a
+    // moved-away target inode if the replacement arrives before IN_MOVE_SELF is processed.
+    for (const spec of this.rootSpecs.values()) {
+      if (spec.options.recursive) this.ensureAttached(spec.target, spec.options, true);
+    }
+  }
+
+  private ensureAttached(target: string, options: WatchOptions, force = false): void {
     const key = keyOf(target);
     const ino = dirInode(target);
     const current = this.watchers.get(key);
     if (ino === null) {
-      if (current) this.drop(key);
+      if (current) {
+        this.drop(key);
+        if (this.linkedKeys.has(key)) this.refreshLinuxRecursiveRoots();
+      }
       return;
     }
-    if (current && current.ino === ino) return;
+    if (!force && current && current.ino === ino) return;
+    const replaced = current !== undefined && current.ino !== ino;
     if (current) this.drop(key);
 
     try {
@@ -213,6 +226,7 @@ export class Watcher {
         this.drop(key);
       });
       this.watchers.set(key, { watcher, ino });
+      if (replaced && this.linkedKeys.has(key)) this.refreshLinuxRecursiveRoots();
     } catch (error) {
       reportUnlessMissing("watch", error, { folder: target });
     }

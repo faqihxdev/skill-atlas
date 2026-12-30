@@ -202,7 +202,12 @@ export async function writeFakeCli(dir: string, binary: string, version: string)
     await fs.writeFile(shim, `@"%~dp0\\node.exe" "%~dp0\\${binary}.js" %*\r\n`, "utf8");
     return shim;
   }
+  const scriptFile = path.join(dir, `${binary}.js`);
+  await fs.writeFile(scriptFile, script, "utf8");
   const file = path.join(dir, binary);
-  await fs.writeFile(file, `#!/usr/bin/env node\n${script}`, { encoding: "utf8", mode: 0o755 });
+  await fs.writeFile(file, `#!/bin/sh\nexec "${process.execPath}" "${scriptFile}" "$@"\n`, {
+    encoding: "utf8",
+    mode: 0o755,
+  });
   return file;
 }

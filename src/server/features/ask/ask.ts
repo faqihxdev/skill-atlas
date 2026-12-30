@@ -225,6 +225,7 @@ async function readRootsOf(sources: AskSources): Promise<string[]> {
 export class ChatManager {
   private readonly config: AskConfig;
   private readonly sessions = new Map<string, ChatSession>();
+  private readonly closing = new Map<string, Promise<void>>();
   private readonly proposals = new ProposalRegistry();
   private readonly starters: Partial<Record<AgentBackendId, AgentStarter>>;
   private lastBackends: ChatBackendInfo[] | null = null;
@@ -371,35 +372,45 @@ export class ChatManager {
     const session = this.sessions.get(sessionId);
     if (!session) return false;
     this.sessions.delete(sessionId);
-    session.cancelTurn?.();
-    const pendingTurn = session.turnDone;
-    const turn = session.activeTurn;
-    if (turn && !turn.settled) {
-      turn.settled = true;
-      clearTimeout(turn.timer);
-      session.activeTurn = null;
-      turn.reject(new AskError("The chat session was closed."));
-    }
-    const proc = this.killProcess(session);
-    const bridge = session.bridge;
-    session.bridge = null;
-    if (bridge) await bridge.close();
-    if (proc) await this.waitExit(proc);
-    if (pendingTurn) {
-      let timer: NodeJS.Timeout | undefined;
-      await Promise.race([
-        pendingTurn,
-        new Promise<void>((resolve) => {
-          timer = setTimeout(resolve, 1500);
-          timer.unref();
-        }),
-      ]);
-      if (timer) clearTimeout(timer);
-    }
-    if (session.workDir) {
-      await fs
-        .rm(session.workDir, { recursive: true, force: true, maxRetries: 3 })
-        .catch((error: unknown) => reportUnlessMissing("ask-workdir", error));
+    const prior = this.closing.get(sessionId);
+    const cleanup = (async () => {
+      session.cancelTurn?.();
+      const pendingTurn = session.turnDone;
+      const turn = session.activeTurn;
+      if (turn && !turn.settled) {
+        turn.settled = true;
+        clearTimeout(turn.timer);
+        session.activeTurn = null;
+        turn.reject(new AskError("The chat session was closed."));
+      }
+      const proc = this.killProcess(session);
+      const bridge = session.bridge;
+      session.bridge = null;
+      if (bridge) await bridge.close();
+      if (proc) await this.waitExit(proc);
+      if (pendingTurn) {
+        let timer: NodeJS.Timeout | undefined;
+        await Promise.race([
+          pendingTurn,
+          new Promise<void>((resolve) => {
+            timer = setTimeout(resolve, 1500);
+            timer.unref();
+          }),
+        ]);
+        if (timer) clearTimeout(timer);
+      }
+      if (prior) await prior;
+      if (session.workDir) {
+        await fs
+          .rm(session.workDir, { recursive: true, force: true, maxRetries: 3 })
+          .catch((error: unknown) => reportUnlessMissing("ask-workdir", error));
+      }
+    })();
+    this.closing.set(sessionId, cleanup);
+    try {
+      await cleanup;
+    } finally {
+      if (this.closing.get(sessionId) === cleanup) this.closing.delete(sessionId);
     }
     return true;
   }
@@ -462,6 +473,9 @@ export class ChatManager {
     if (session.backend === "claude" && readRoots[0] !== undefined) {
       return { cwd: readRoots[0], readRoots, workDir: null, home };
     }
+    // Wait for any prior close of this session ID so its async rm cannot delete the recreated dir.
+    const prior = this.closing.get(session.id);
+    if (prior) await prior;
     const dataDir = sources.roots?.dataDir ?? path.join(os.tmpdir(), "skill-atlas");
     const workDir = path.join(dataDir, "chat", session.id);
     await fs.mkdir(workDir, { recursive: true });
