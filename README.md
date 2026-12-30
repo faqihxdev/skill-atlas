@@ -34,7 +34,9 @@ The Tauri v2 desktop app and React 19 browser UI talk over loopback HTTP and SSE
 
 ## Quick start
 
-Needs **Node 22+** and **pnpm**.
+**Desktop app:** download the latest installer for Windows, macOS, or Linux from [GitHub Releases](https://github.com/faqihxdev/skill-atlas/releases/latest). Installed builds include signed in-app updates under **Preferences -> Desktop**.
+
+**From source** (needs **Node 22+** and **pnpm**):
 
 ```sh
 pnpm install
