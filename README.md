@@ -9,6 +9,8 @@ Runs strictly on `127.0.0.1:4717` and never edits any folder it scans.
 
 <img alt="Skill Atlas in 19 seconds: hovering a skill draws its links to agents, instruction files, skills and MCP servers, a lens shows what Claude Code loads, clicking a finding opens the broken line, a skill renders with its Mermaid flowchart, Chat answers with file citations and highlights the map, and the theme switches from dark to light" src="docs/images/demo.webp" />
 
+<sub>Recorded on a synthetic sample setup, not a personal environment.</sub>
+
 ## Architecture
 
 The Tauri v2 desktop app and React 19 browser UI talk over loopback HTTP and SSE to one Hono server on `127.0.0.1:4717` (`dist/cli.mjs`). The server scans shared skill roots, `~/.agents`, configured workspaces, and six provider configs read-only to build the in-memory graph, 39 audit checks, and full-text search index, while a 250 ms watcher streams live updates as files change. Every MCP config stops at `describeServer()`, so tokens and parser error quotes never enter the app. App settings, undo history, and dismissals stay inside the per-user OS data folder.
