@@ -160,8 +160,8 @@ function ChatDockedResizeHandle({ layout, lowered }: { layout: ChatLayout; lower
       onKeyDown={onKeyDown}
     >
       <span
-        className={`absolute right-0 bottom-0 w-px bg-transparent transition-[width,background-color] duration-(--dur-base) group-hover:bg-control-edge group-focus-visible:w-[3px] group-focus-visible:bg-ink-primary group-active:w-[2px] group-active:bg-ink-primary ${
-          lowered ? "top-[12px]" : "top-0"
+        className={`absolute bottom-0 w-px bg-transparent transition-[width,background-color] duration-(--dur-base) group-hover:bg-control-edge group-focus-visible:w-[3px] group-focus-visible:bg-ink-primary group-active:w-[2px] group-active:bg-ink-primary ${
+          lowered ? "top-[12px] -right-px" : "top-0 right-0"
         }`}
       />
     </div>
