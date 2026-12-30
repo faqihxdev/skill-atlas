@@ -2,6 +2,7 @@ import { hasFiles, type ChatAction, type ChatUiState } from "../../../shared/atl
 import { useUi } from "../state/ui.ts";
 import { notify } from "../ui/Toasts.tsx";
 import type { AtlasIndex } from "./atlasIndex.ts";
+import { DESKTOP_TITLEBAR_HEIGHT_PX } from "./desktop.ts";
 import { defaultFile } from "./files.ts";
 import { cardSelector, focusFirstSoon, groupSelector } from "./focus.ts";
 import { navigateWithBack } from "./navigation.ts";
@@ -52,7 +53,11 @@ function yieldMobileChatIfNeeded(dismissChat?: () => void): boolean {
 function yieldChatForMapIfNeeded(dismissChat?: () => void): boolean {
   const ui = useUi.getState();
   let minimized = false;
-  if ((window.innerWidth < 768 || window.innerHeight < 480) && ui.chatOpen && !ui.chatMinimized) {
+  if (
+    (window.innerWidth < 768 || window.innerHeight - DESKTOP_TITLEBAR_HEIGHT_PX < 480) &&
+    ui.chatOpen &&
+    !ui.chatMinimized
+  ) {
     if (dismissChat) dismissChat();
     else ui.minimizeChat();
     minimized = true;

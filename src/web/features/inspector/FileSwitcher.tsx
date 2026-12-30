@@ -6,6 +6,7 @@ import { prefetchFile } from "../../shared/api/queries.ts";
 import { useUi } from "../../shared/state/ui.ts";
 import { FileIcon } from "../../shared/ui/Marks.tsx";
 import { ScrollBox } from "../../shared/ui/ScrollBox.tsx";
+import { POPOVER_COLLISION_PADDING } from "../../shared/utils/desktop.ts";
 import { splitFilePath } from "../../shared/utils/files.ts";
 import { moveByArrowKeys } from "../../shared/utils/focus.ts";
 import { formatBytes, plural } from "../../shared/utils/format.ts";
@@ -295,7 +296,7 @@ export function FileSwitcher({
           anchor={anchor}
           sideOffset={6}
           align="start"
-          collisionPadding={12}
+          collisionPadding={POPOVER_COLLISION_PADDING}
           className="z-50"
         >
           <Popover.Popup

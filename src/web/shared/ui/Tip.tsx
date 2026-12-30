@@ -1,5 +1,6 @@
 import { Tooltip } from "@base-ui/react/tooltip";
 import type { ReactElement, ReactNode, RefObject } from "react";
+import { POPOVER_COLLISION_PADDING } from "../utils/desktop.ts";
 
 export function Tip({
   label,
@@ -27,7 +28,7 @@ export function Tip({
           {...(align ? { align } : {})}
           {...(anchor ? { anchor } : {})}
           sideOffset={anchor ? 4 : 8}
-          collisionPadding={12}
+          collisionPadding={POPOVER_COLLISION_PADDING}
           className="z-50"
         >
           <Tooltip.Popup className="tip flex items-center gap-2 rounded-md border border-edge bg-surface-elevated px-2 py-1 text-[0.8125rem] text-ink shadow-popover">

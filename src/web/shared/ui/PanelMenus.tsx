@@ -4,6 +4,7 @@ import { useRef, useState, type ReactNode } from "react";
 import type { ProviderId } from "../../../shared/atlas.ts";
 import { useUi, type Theme } from "../state/ui.ts";
 import type { AtlasIndex } from "../utils/atlasIndex.ts";
+import { POPOVER_COLLISION_PADDING } from "../utils/desktop.ts";
 import { PROVIDER_LABEL } from "../utils/format.ts";
 import { ProviderLogo } from "./ProviderLogos.tsx";
 import { ScrollBox } from "./ScrollBox.tsx";
@@ -70,7 +71,7 @@ export function RadioMenu<T extends string>({
           anchor={anchor}
           sideOffset={10}
           align="start"
-          collisionPadding={12}
+          collisionPadding={POPOVER_COLLISION_PADDING}
           className="z-50"
         >
           <Menu.Popup className={MENU_POPUP} aria-label={label}>

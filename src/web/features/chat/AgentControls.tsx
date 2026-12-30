@@ -18,6 +18,7 @@ import { Fold } from "../../shared/ui/Fold.tsx";
 import { ProviderLogo } from "../../shared/ui/ProviderLogos.tsx";
 import { notify } from "../../shared/ui/Toasts.tsx";
 import { AGENT_INSTALLS, setupPrompt } from "../../shared/utils/agents.ts";
+import { POPOVER_COLLISION_PADDING } from "../../shared/utils/desktop.ts";
 
 export interface AgentInfo {
   /** Null until the server has said which CLIs it found. */
@@ -98,7 +99,7 @@ export function AgentPicker({
           side={side}
           sideOffset={6}
           align="start"
-          collisionPadding={12}
+          collisionPadding={POPOVER_COLLISION_PADDING}
           className="z-50"
         >
           <Menu.Popup

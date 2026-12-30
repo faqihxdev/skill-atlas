@@ -8,7 +8,12 @@ import { useTimers } from "../hooks/useTimers.ts";
 import { useUi } from "../state/ui.ts";
 import { GLOBAL_WORKSPACE, useWorkspace } from "../state/workspace.ts";
 import type { AtlasIndex } from "../utils/atlasIndex.ts";
-import { desktop, type DesktopState, type UpdateStatus } from "../utils/desktop.ts";
+import {
+  desktop,
+  POPOVER_COLLISION_PADDING,
+  type DesktopState,
+  type UpdateStatus,
+} from "../utils/desktop.ts";
 import { formatDate, formatRelative } from "../utils/format.ts";
 import { prefersReducedMotion } from "../utils/motion.ts";
 import { Button } from "./Button.tsx";
@@ -312,7 +317,7 @@ export function LiveStatusButton({ index, stale }: { index: AtlasIndex; stale: b
           side="bottom"
           align="start"
           sideOffset={10}
-          collisionPadding={12}
+          collisionPadding={POPOVER_COLLISION_PADDING}
           className="z-50"
         >
           <Popover.Popup
