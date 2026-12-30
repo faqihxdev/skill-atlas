@@ -7,11 +7,7 @@ Runs strictly on `127.0.0.1:4717` and never edits any folder it scans.
 
 <a id="demo"></a>
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/demo-dark.webp" />
-  <source media="(prefers-color-scheme: light)" srcset="docs/images/demo-light.webp" />
-  <img alt="Skill Atlas four-step walkthrough: overview map with grouped audit findings, tracing skill connections with rendered Markdown and Organic Mermaid diagrams, docked in-app Chat with clickable file citations and map focus highlights, and desktop Preferences for connecting external agents and adding the CLI to PATH" src="docs/images/demo-light.webp" />
-</picture>
+<img alt="Skill Atlas in 19 seconds: hovering a skill draws its links to agents, instruction files, skills and MCP servers, a lens shows what Claude Code loads, clicking a finding opens the broken line, a skill renders with its Mermaid flowchart, Chat answers with file citations and highlights the map, and the theme switches from dark to light" src="docs/images/demo.webp" />
 
 ## Architecture
 
