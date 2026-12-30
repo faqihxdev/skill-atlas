@@ -83,8 +83,8 @@ declare global {
   }
 }
 
-/** Width of DesktopChrome's frameless Windows/Linux caption overlay (40px grip + 3 × 44px buttons). */
-export const DESKTOP_CONTROLS_WIDTH_PX = 172;
-
 export const desktop: DesktopBridge | null =
   typeof window === "undefined" ? null : (window.__SKILL_ATLAS_DESKTOP__ ?? null);
+
+/** Height reserved at the top of the frameless desktop window (32px Windows/Linux, 28px macOS, 0 browser). */
+export const DESKTOP_TITLEBAR_HEIGHT_PX = desktop ? (desktop.platform === "macos" ? 28 : 32) : 0;

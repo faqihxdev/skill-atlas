@@ -2036,7 +2036,7 @@ export function Preferences({ index }: { index: AtlasIndex }) {
       }}
     >
       <Dialog.Portal>
-        <Dialog.Backdrop className="overlay-backdrop fixed inset-0 z-40" />
+        <Dialog.Backdrop className="overlay-backdrop fixed inset-x-0 top-[var(--desktop-titlebar-height,0px)] bottom-0 z-40" />
         <Dialog.Popup
           aria-labelledby="prefs-title"
           data-preferences
@@ -2054,7 +2054,7 @@ export function Preferences({ index }: { index: AtlasIndex }) {
             document.querySelector<HTMLElement>('[aria-label^="Theme:"]') ??
             false
           }
-          className="overlay-popup fixed z-50 flex flex-col overflow-clip border border-edge bg-surface shadow-dialog outline-none max-md:inset-x-0 max-md:bottom-0 max-md:h-[92dvh] max-md:rounded-t-xl md:top-[min(8dvh,64px)] md:left-1/2 md:max-h-[84dvh] md:w-[min(38rem,calc(100vw-32px))] md:-translate-x-1/2 md:rounded-xl"
+          className="overlay-popup fixed z-50 flex flex-col overflow-clip border border-edge bg-surface shadow-dialog outline-none max-md:inset-x-0 max-md:bottom-0 max-md:h-[min(92dvh,calc(100dvh-var(--desktop-titlebar-height,0px)-8px))] max-md:rounded-t-xl md:top-[max(calc(var(--desktop-titlebar-height,0px)+8px),min(8dvh,64px))] md:left-1/2 md:max-h-[min(84dvh,calc(100dvh-var(--desktop-titlebar-height,0px)-24px))] md:w-[min(38rem,calc(100vw-32px))] md:-translate-x-1/2 md:rounded-xl"
         >
           <div className="shrink-0 border-b border-hairline bg-surface">
             <header className="flex items-center gap-2 px-5 pt-3 pb-1">

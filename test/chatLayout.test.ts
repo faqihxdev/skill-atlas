@@ -252,15 +252,4 @@ describe("computeChatLayout", () => {
     expect(wideChatShort.toast.dockInLeftPanel).toBe(false);
     expect(wideChatShort.toast.right).toBeGreaterThan(wideChatShort.width);
   });
-
-  it("raises minimum docked Chat width when frameless desktop window controls share the header", () => {
-    const desktop = resolve({ desktopControlsPx: 172, chatDockedWidth: 320 });
-    expect(desktop.presentation).toBe("docked");
-    expect(desktop.minW).toBe(380);
-    expect(desktop.width).toBe(380);
-
-    const cramped = resolve({ desktopControlsPx: 172, panelWidth: 760 });
-    expect(cramped.canDock).toBe(false);
-    expect(cramped.presentation).toBe("floating");
-  });
 });

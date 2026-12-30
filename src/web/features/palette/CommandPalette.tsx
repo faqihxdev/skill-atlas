@@ -93,7 +93,7 @@ const HOLD_MS = DUR_BASE;
  * the field's class says) and the hints below.
  */
 const ROOM =
-  "calc(100dvh - min(10dvh, 80px) - 19px - min(3.25rem, 56px) - var(--palette-foot, 0px))";
+  "calc(100dvh - max(calc(var(--desktop-titlebar-height, 0px) + 8px), min(10dvh, 80px)) - 19px - min(3.25rem, 56px) - var(--palette-foot, 0px))";
 /** Hints hide when the window is shorter than this many lines of text, so results keep the room. */
 const HINT_ROOM_REM = 34;
 const HINT_ROOM_PX = 540;
@@ -1269,10 +1269,10 @@ export function CommandPalette({ index }: { index: AtlasIndex }) {
       }}
     >
       <Dialog.Portal>
-        <Dialog.Backdrop className="overlay-backdrop fixed inset-0 z-40" />
+        <Dialog.Backdrop className="overlay-backdrop fixed inset-x-0 top-[var(--desktop-titlebar-height,0px)] bottom-0 z-40" />
         <Dialog.Popup
           aria-label="Search"
-          className="overlay-popup fixed top-[min(10dvh,80px)] left-1/2 z-50 flex max-h-[calc(100dvh-min(10dvh,80px)-16px)] w-[min(640px,calc(100vw-32px))] -translate-x-1/2 flex-col overflow-hidden rounded-xl border border-edge bg-surface shadow-dialog outline-none"
+          className="overlay-popup fixed top-[max(calc(var(--desktop-titlebar-height,0px)+8px),min(10dvh,80px))] left-1/2 z-50 flex max-h-[calc(100dvh-max(calc(var(--desktop-titlebar-height,0px)+8px),min(10dvh,80px))-16px)] w-[min(640px,calc(100vw-32px))] -translate-x-1/2 flex-col overflow-hidden rounded-xl border border-edge bg-surface shadow-dialog outline-none"
           finalFocus={() => {
             const landing = landingRef.current;
             landingRef.current = "origin";
