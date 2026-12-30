@@ -4756,7 +4756,7 @@ const JOURNEYS: Journey[] = [
   },
   {
     name: "chat-agents",
-    run: async (page, _app, shoot) => {
+    run: async (page, app, shoot) => {
       let installed = true;
       let refreshes = 0;
       const info = (id: string, label: string) => ({
@@ -4801,8 +4801,8 @@ const JOURNEYS: Journey[] = [
 
       await toggle.click();
       await picker.waitFor();
-      check(
-        (await picker.getAttribute("aria-label")) === "Chat agent: Claude · Fast",
+      await app.until(
+        async () => (await picker.getAttribute("aria-label")) === "Chat agent: Claude · Fast",
         "the picker names the agent and model",
       );
       check(
