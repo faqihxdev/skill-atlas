@@ -49,6 +49,8 @@ export interface ChatLayoutInput {
   rootFontPx: number;
   /** Where the controls and notices along the map's top edge end, measured from the top of the map. */
   topChromeBottomPx: number;
+  /** Fixed pixel width reserved on the right of a docked Chat header for frameless window controls. */
+  desktopControlsPx?: number;
 }
 
 const DESKTOP_MIN = 768;
@@ -60,8 +62,8 @@ const SHORT_DESKTOP_HEIGHT = 480;
 const TOP_GAP = 12;
 /** Fits the pill with its longest label at the largest text size, on touch too. */
 const PILL_COVER: ChatPanelSize = { width: 224, height: 72 };
-/** Fits the short greeting and its three starters, on touch too. */
-const EMPTY_HEIGHT = 340;
+/** Fits the short greeting, its three starters and the two-row composer, on touch too. */
+const EMPTY_HEIGHT = 392;
 
 export const CHAT_MIN_WIDTH = 320;
 export const CHAT_MAX_WIDTH = 680;
@@ -93,6 +95,7 @@ export function computeChatLayout({
   chatEmpty,
   rootFontPx,
   topChromeBottomPx,
+  desktopControlsPx = 0,
 }: ChatLayoutInput): ChatLayout {
   const effectivePanelW = Math.min(panelWidth, widestPanel(windowWidth));
   const rawMapWidth = Math.max(0, windowWidth - effectivePanelW);
@@ -125,15 +128,17 @@ export function computeChatLayout({
     };
   }
 
+  const dockedMinBase =
+    desktopControlsPx > 0 ? Math.max(CHAT_MIN_WIDTH, 208 + desktopControlsPx) : CHAT_MIN_WIDTH;
   const maxDockedW = Math.min(CHAT_MAX_WIDTH, rawMapWidth - MAP_MIN_DOCKED);
-  const canDock = windowWidth >= CHAT_DOCK_MIN_VIEWPORT && maxDockedW >= CHAT_MIN_WIDTH;
+  const canDock = windowWidth >= CHAT_DOCK_MIN_VIEWPORT && maxDockedW >= dockedMinBase;
   const presentation: ChatPresentation = canDock && chatMode === "docked" ? "docked" : "floating";
   const shortDesktopMap = mapHeight < SHORT_DESKTOP_HEIGHT;
   const scaledMinW = rootFontPx > 18 ? Math.round(rootFontPx * 17) : CHAT_MIN_WIDTH;
 
   if (presentation === "docked") {
     const maxW = maxDockedW;
-    const minW = Math.min(Math.max(CHAT_MIN_WIDTH, scaledMinW), maxW);
+    const minW = Math.min(Math.max(dockedMinBase, scaledMinW), maxW);
     const width = Math.round(Math.min(maxW, Math.max(minW, chatDockedWidth)));
     const mapWidth = chatVisible ? Math.max(0, rawMapWidth - width) : rawMapWidth;
     const narrowDesktopMap = mapWidth < NARROW_MAP_THRESHOLD;

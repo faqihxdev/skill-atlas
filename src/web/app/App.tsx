@@ -24,7 +24,7 @@ import { ToastRegion, undoLatest } from "../shared/ui/Toasts.tsx";
 import type { AtlasIndex } from "../shared/utils/atlasIndex.ts";
 import { computeChatLayout, type ChatLayout } from "../shared/utils/chatLayout.ts";
 import { copyNodeForChat } from "../shared/utils/clipboard.ts";
-import { desktop } from "../shared/utils/desktop.ts";
+import { DESKTOP_CONTROLS_WIDTH_PX, desktop } from "../shared/utils/desktop.ts";
 import {
   CHAT_TOGGLE,
   closeDetails,
@@ -592,6 +592,7 @@ export function App() {
     chatEmpty,
     rootFontPx,
     topChromeBottomPx,
+    desktopControlsPx: desktop && desktop.platform !== "macos" ? DESKTOP_CONTROLS_WIDTH_PX : 0,
   });
   const isMobile = chatLayout.presentation === "mobile-tab";
   const mobileChatActive = isMobile && chatVisible;

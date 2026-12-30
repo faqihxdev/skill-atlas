@@ -1018,16 +1018,27 @@ export function ChatPanel({
 
   // The starters matter more than the rest of the greeting where both do not fit.
   const briefGreeting = layout.mapHeight < 500 || layout.height < 400;
+  // Short floating Chat reclaims composer height by folding to one row and moving the picker into its uncrowded header.
+  const compactComposer = isFloating && (layout.shortDesktopMap || layout.height < 360);
   const showWidthHandle = !layout.narrowDesktopMap && layout.maxW > layout.minW + 8;
   const showHeightHandle = !layout.shortDesktopMap && layout.maxH > layout.minH + 8;
   const showCornerHandle = showWidthHandle && showHeightHandle;
 
   const desktopHeader = isDesktop ? (
-    <header className="flex shrink-0 items-center gap-1.5 border-b border-hairline px-[12px] py-[8px]">
+    <header className="flex shrink-0 items-center gap-1 border-b border-hairline px-[12px] py-[8px]">
       <MessageSquare size={15} aria-hidden className="shrink-0 text-ink-secondary" />
-      <h2 className="mr-auto shrink-0 font-display text-[0.875rem] font-semibold text-ink-primary">
-        Chat
-      </h2>
+      {compactComposer ? (
+        <div className="mr-auto flex min-w-0 items-center gap-1">
+          <h2 className="min-w-0 truncate font-display text-[0.875rem] font-semibold text-ink-primary">
+            Chat
+          </h2>
+          <AgentPicker info={agentInfo} busy={streaming} side="bottom" />
+        </div>
+      ) : (
+        <h2 className="mr-auto min-w-0 truncate font-display text-[0.875rem] font-semibold text-ink-primary">
+          Chat
+        </h2>
+      )}
       {displayMessages.length > 0 ? (
         <IconButton label="New chat" side="bottom" size="sm" onClick={() => clear()}>
           <SquarePen size={14} aria-hidden />
@@ -1239,69 +1250,77 @@ export function ChatPanel({
               <span className="truncate">Viewing {contextLabel}</span>
             </div>
           ) : null}
-          {/* Short landscape mobile sheets collapse to one row so the conversation keeps its height; Preferences still switches agents. */}
+          {/* Short floating panels and landscape mobile sheets collapse to one row so the conversation keeps its height. */}
           <div
             className={
-              isDesktop
-                ? undefined
-                : "[@media(max-height:499px)]:flex [@media(max-height:499px)]:items-end [@media(max-height:499px)]:gap-2 [@media(max-height:499px)]:px-2.5 [@media(max-height:499px)]:py-1.5"
+              compactComposer
+                ? "flex items-end gap-2 px-2.5 py-1.5"
+                : isDesktop
+                  ? undefined
+                  : "[@media(max-height:499px)]:flex [@media(max-height:499px)]:items-end [@media(max-height:499px)]:gap-2 [@media(max-height:499px)]:px-2.5 [@media(max-height:499px)]:py-1.5"
             }
           >
-            <div
-              className={`px-2.5 pt-2 pb-1 ${
-                isDesktop
-                  ? ""
-                  : "[@media(max-height:499px)]:min-w-0 [@media(max-height:499px)]:flex-1 [@media(max-height:499px)]:p-0"
+            <label
+              className={`flex min-w-0 cursor-text ${
+                compactComposer
+                  ? "flex-1"
+                  : isDesktop
+                    ? "px-2.5 pt-2 pb-1 touch:min-h-[44px] touch:items-center touch:py-1.5"
+                    : "px-2.5 pt-2 pb-1 touch:min-h-[44px] touch:items-center touch:py-1.5 [@media(max-height:499px)]:flex-1 [@media(max-height:499px)]:p-0"
               }`}
             >
-              <label className="flex min-w-0 cursor-text">
-                <textarea
-                  ref={attachInput}
-                  data-chat-input
-                  rows={1}
-                  aria-label={`Message ${agentLabel ?? "the agent"} about your setup`}
-                  readOnly={noAgent}
-                  aria-disabled={noAgent || undefined}
-                  aria-describedby={noAgent ? NO_AGENT_REASON_ID : undefined}
-                  placeholder={
-                    noAgent
-                      ? "Install an agent CLI to chat"
-                      : streaming
-                        ? queuedText
-                          ? "Add to queued follow-up…"
-                          : "Queue a follow-up…"
-                        : displayMessages.length > 0
-                          ? "Ask a follow-up…"
-                          : isDesktop || !agentLabel
-                            ? "Ask about your setup…"
-                            : `Ask ${agentLabel}…`
-                  }
-                  value={draft}
-                  onChange={(event) => {
-                    setDraft(event.target.value);
-                    syncComposerHeight(event.currentTarget);
-                  }}
-                  onKeyDown={onKeyDown}
-                  className={`scroll-none max-h-[min(7rem,144px)] min-h-[28px] w-full resize-none bg-transparent py-[2px] text-[0.875rem] leading-snug text-ink-primary outline-none placeholder:text-ink-muted touch:min-h-[36px] touch:py-[6px] [@media(max-height:499px)]:max-h-[64px] ${
-                    draft === "" ? "overflow-hidden placeholder:truncate" : ""
+              <textarea
+                ref={attachInput}
+                data-chat-input
+                rows={1}
+                aria-label={`Message ${agentLabel ?? "the agent"} about your setup`}
+                readOnly={noAgent}
+                aria-disabled={noAgent || undefined}
+                aria-describedby={noAgent ? NO_AGENT_REASON_ID : undefined}
+                placeholder={
+                  noAgent
+                    ? "Install an agent CLI to chat"
+                    : streaming
+                      ? queuedText
+                        ? "Add to queued follow-up…"
+                        : "Queue a follow-up…"
+                      : displayMessages.length > 0
+                        ? "Ask a follow-up…"
+                        : isDesktop || !agentLabel
+                          ? "Ask about your setup…"
+                          : `Ask ${agentLabel}…`
+                }
+                value={draft}
+                onChange={(event) => {
+                  setDraft(event.target.value);
+                  syncComposerHeight(event.currentTarget);
+                }}
+                onKeyDown={onKeyDown}
+                className={`scroll-none max-h-[min(7rem,144px)] w-full resize-none bg-transparent text-[0.875rem] leading-snug text-ink-primary outline-none placeholder:text-ink-muted [@media(max-height:499px)]:max-h-[64px] ${
+                  compactComposer
+                    ? "min-h-[32px] py-[5px] touch:min-h-[44px] touch:py-[11px]"
+                    : "min-h-[28px] py-[2px] touch:min-h-[32px] touch:py-[4px]"
+                } ${draft === "" ? "overflow-hidden placeholder:truncate" : ""}`}
+              />
+            </label>
+            <div
+              className={`flex items-center justify-between gap-2 ${
+                compactComposer
+                  ? "shrink-0"
+                  : isDesktop
+                    ? "px-1.5 pb-1.5"
+                    : "px-1.5 pb-1.5 [@media(max-height:499px)]:shrink-0 [@media(max-height:499px)]:p-0"
+              }`}
+            >
+              {compactComposer ? null : (
+                <div
+                  className={`flex min-w-0 items-center ${
+                    isDesktop ? "" : "[@media(max-height:499px)]:hidden"
                   }`}
-                />
-              </label>
-            </div>
-            <div
-              className={`flex items-center justify-between gap-2 px-1.5 pb-1.5 ${
-                isDesktop
-                  ? ""
-                  : "[@media(max-height:499px)]:shrink-0 [@media(max-height:499px)]:p-0"
-              }`}
-            >
-              <div
-                className={`flex min-w-0 items-center ${
-                  isDesktop ? "" : "[@media(max-height:499px)]:hidden"
-                }`}
-              >
-                <AgentPicker info={agentInfo} busy={streaming} side="top" />
-              </div>
+                >
+                  <AgentPicker info={agentInfo} busy={streaming} side="top" />
+                </div>
+              )}
               {streaming ? (
                 <span className="ml-auto flex shrink-0 items-center gap-1">
                   {canSend ? (

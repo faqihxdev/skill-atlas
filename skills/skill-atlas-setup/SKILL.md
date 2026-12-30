@@ -9,7 +9,7 @@ Skill Atlas reads agent setups and writes only to its own data folder. You chang
 through its `config.json`, using the `skill-atlas` CLI. Never edit the folders it maps to suit it.
 
 If `skill-atlas` is not on the PATH, ask the user to enable **Add to PATH** under Preferences →
-Connect external agents in the Skill Atlas desktop app, or run `node <path>/dist/cli.mjs` in a
+CLI & agents in the Skill Atlas desktop app, or run `node <path>/dist/cli.mjs` in a
 checkout. Add `--json` to any command for one JSON document on stdout. In Git Bash on Windows, set
 `MSYS_NO_PATHCONV=1` so a pointer like `/roots/skills` is not turned into a path.
 

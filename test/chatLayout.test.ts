@@ -143,9 +143,9 @@ describe("computeChatLayout", () => {
   it("opens an empty Chat compact over a narrow map until its first turn", () => {
     const narrow = { windowWidth: 820, windowHeight: 900 };
     const empty = resolve({ ...narrow, chatEmpty: true });
-    expect(empty.height).toBe(340);
-    expect(empty.covers).toEqual({ width: 464, height: 352 });
-    expect(empty.toast.bottom).toBe(364);
+    expect(empty.height).toBe(392);
+    expect(empty.covers).toEqual({ width: 464, height: 404 });
+    expect(empty.toast.bottom).toBe(416);
 
     const chosen = { width: CHAT_FLOAT_DEFAULT.width, height: 440 };
     expect(resolve({ ...narrow, chatEmpty: true, chatPanelSize: chosen }).height).toBe(440);
@@ -251,5 +251,16 @@ describe("computeChatLayout", () => {
     });
     expect(wideChatShort.toast.dockInLeftPanel).toBe(false);
     expect(wideChatShort.toast.right).toBeGreaterThan(wideChatShort.width);
+  });
+
+  it("raises minimum docked Chat width when frameless desktop window controls share the header", () => {
+    const desktop = resolve({ desktopControlsPx: 172, chatDockedWidth: 320 });
+    expect(desktop.presentation).toBe("docked");
+    expect(desktop.minW).toBe(380);
+    expect(desktop.width).toBe(380);
+
+    const cramped = resolve({ desktopControlsPx: 172, panelWidth: 760 });
+    expect(cramped.canDock).toBe(false);
+    expect(cramped.presentation).toBe("floating");
   });
 });

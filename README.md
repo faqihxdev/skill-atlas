@@ -66,10 +66,10 @@ pnpm desktop:build    # build platform installers (NSIS, MSI, DMG, AppImage, DEB
 
 Skill Atlas bundles a setup skill at [`skills/skill-atlas-setup/SKILL.md`](skills/skill-atlas-setup/SKILL.md) so external coding agents can inspect `skill-atlas doctor --json` and preview `config.json` changes with `--dry-run`.
 
-- **Desktop app:** open **Preferences -> Agents** to connect detected harnesses with one click and toggle **Add to PATH** for the `skill-atlas` command.
+- **Desktop app:** open **Preferences -> CLI & agents** to copy a one-time setup prompt, toggle **Add to PATH** for the `skill-atlas` command, or expand **Install reusable setup skill in agents** to connect detected harnesses with one click.
 - **CLI:** run `node dist/cli.mjs install-skill --provider all` (or name one provider: `agents`, `claude`, `codex`, `cursor`, `opencode`, `antigravity`), and `node dist/cli.mjs skill path` to print the bundled skill location.
 
-Only `install-skill`, `uninstall-skill`, `autostart`, and the desktop app's explicit **Connect external agents**, **Add to PATH**, and **Start at login** controls write outside the app data folder.
+Only `install-skill`, `uninstall-skill`, `autostart`, and the desktop app's explicit **CLI & agents** (reusable skill install and **Add to PATH**) and **Start at login** controls write outside the app data folder.
 
 <details>
 <summary><strong>What it reads</strong>: skill roots, workspaces, and six agent harnesses</summary>

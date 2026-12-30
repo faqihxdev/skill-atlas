@@ -4,7 +4,7 @@ import { RadioGroup } from "@base-ui/react/radio-group";
 import { Switch } from "@base-ui/react/switch";
 import { Toast } from "@base-ui/react/toast";
 import { Check, ChevronRight, ExternalLink, Folder, RefreshCw, Terminal, X } from "lucide-react";
-import { useRef, useState, type ReactNode, type RefObject } from "react";
+import { useCallback, useRef, useState, type ReactNode, type RefObject } from "react";
 import type { AgentBackendId, ProviderId } from "../../../shared/atlas.ts";
 import {
   addSkillFolder,
@@ -1938,9 +1938,36 @@ export function Preferences({ index }: { index: AtlasIndex }) {
   const viewportRef = useRef<HTMLDivElement | null>(null);
   const navRef = useRef<HTMLElement | null>(null);
   const pinnedSection = useRef<NavSectionId | null>(null);
+  const pinnedTargetId = useRef<string | null>(null);
   const pinnedScrollTop = useRef<number | null>(null);
   const ignoreScrollUntil = useRef(0);
   const visibleNav = NAV_ITEMS.filter((item) => !item.desktopOnly || desktop !== null);
+
+  // Re-align a pinned section when async queries above it (Chat CLIs, Desktop state) grow the page.
+  const attachViewport = useCallback((node: HTMLDivElement | null) => {
+    viewportRef.current = node;
+    if (!node) return undefined;
+    const content = node.firstElementChild;
+    if (!(content instanceof HTMLElement)) return undefined;
+    const observer = new ResizeObserver(() => {
+      const targetId = pinnedTargetId.current;
+      if (pinnedSection.current === null || targetId === null) return;
+      if (
+        pinnedScrollTop.current !== null &&
+        Math.abs(node.scrollTop - pinnedScrollTop.current) >= 6
+      ) {
+        return;
+      }
+      const target = document.getElementById(targetId);
+      scrollInsideViewport(node, target, false);
+      pinnedScrollTop.current = node.scrollTop;
+      ignoreScrollUntil.current = Math.max(ignoreScrollUntil.current, performance.now() + 120);
+    });
+    observer.observe(content);
+    return () => {
+      observer.disconnect();
+    };
+  }, []);
 
   const revealNavItem = (id: NavSectionId) => {
     navRef.current
@@ -1950,6 +1977,7 @@ export function Preferences({ index }: { index: AtlasIndex }) {
 
   const jumpTo = (id: NavSectionId) => {
     pinnedSection.current = id;
+    pinnedTargetId.current = `prefs-${id}`;
     pinnedScrollTop.current = null;
     ignoreScrollUntil.current = performance.now() + 500;
     setActiveSection(id);
@@ -1961,6 +1989,7 @@ export function Preferences({ index }: { index: AtlasIndex }) {
 
   const reviewConfigHealth = () => {
     pinnedSection.current = null;
+    pinnedTargetId.current = null;
     pinnedScrollTop.current = null;
     ignoreScrollUntil.current = performance.now() + 500;
     const target = document.getElementById("prefs-config-health");
@@ -1984,6 +2013,7 @@ export function Preferences({ index }: { index: AtlasIndex }) {
         return;
       }
       pinnedSection.current = null;
+      pinnedTargetId.current = null;
       pinnedScrollTop.current = null;
     }
     const atBottom = viewport.scrollTop + viewport.clientHeight >= viewport.scrollHeight - 4;
@@ -2018,6 +2048,7 @@ export function Preferences({ index }: { index: AtlasIndex }) {
             const initial = navSectionFor(section);
             pinnedSection.current = section ? initial : null;
             const target = landing(section);
+            pinnedTargetId.current = section ? (target?.id ?? `prefs-${initial}`) : null;
             scrollInsideViewport(viewportRef.current, target, false);
             pinnedScrollTop.current = section ? (viewportRef.current?.scrollTop ?? null) : null;
             ignoreScrollUntil.current = section ? performance.now() + 200 : 0;
@@ -2078,7 +2109,8 @@ export function Preferences({ index }: { index: AtlasIndex }) {
           <ScrollBox
             fadeBg="surface"
             className="min-h-0 flex-1"
-            viewportRef={viewportRef}
+            viewportClassName="[overflow-anchor:none]"
+            viewportRef={attachViewport}
             viewportTabIndex={-1}
             contentClassName="pb-12"
             viewportRender={<div onScroll={syncActiveOnScroll} />}
