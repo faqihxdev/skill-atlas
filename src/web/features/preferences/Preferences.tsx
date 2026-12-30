@@ -1939,35 +1939,53 @@ export function Preferences({ index }: { index: AtlasIndex }) {
   const navRef = useRef<HTMLElement | null>(null);
   const pinnedSection = useRef<NavSectionId | null>(null);
   const pinnedTargetId = useRef<string | null>(null);
-  const pinnedScrollTop = useRef<number | null>(null);
-  const ignoreScrollUntil = useRef(0);
   const visibleNav = NAV_ITEMS.filter((item) => !item.desktopOnly || desktop !== null);
 
-  // Re-align a pinned section when async queries above it (Chat CLIs, Desktop state) grow the page.
-  const attachViewport = useCallback((node: HTMLDivElement | null) => {
-    viewportRef.current = node;
-    if (!node) return undefined;
-    const content = node.firstElementChild;
-    if (!(content instanceof HTMLElement)) return undefined;
-    const observer = new ResizeObserver(() => {
-      const targetId = pinnedTargetId.current;
-      if (pinnedSection.current === null || targetId === null) return;
-      if (
-        pinnedScrollTop.current !== null &&
-        Math.abs(node.scrollTop - pinnedScrollTop.current) >= 6
-      ) {
-        return;
-      }
-      const target = document.getElementById(targetId);
-      scrollInsideViewport(node, target, false);
-      pinnedScrollTop.current = node.scrollTop;
-      ignoreScrollUntil.current = Math.max(ignoreScrollUntil.current, performance.now() + 120);
-    });
-    observer.observe(content);
-    return () => {
-      observer.disconnect();
-    };
+  const setPin = useCallback((id: NavSectionId | null, targetId: string | null) => {
+    pinnedSection.current = id;
+    pinnedTargetId.current = targetId;
+    if (viewportRef.current) {
+      viewportRef.current.style.overflowAnchor = id === null ? "" : "none";
+    }
   }, []);
+
+  // Re-align a pinned section when async queries above it (Chat CLIs, Desktop state) grow the page;
+  // any user interaction inside the scroll root releases the pin immediately so scrolling or
+  // expanding a disclosure never jumps back.
+  const attachViewport = useCallback(
+    (node: HTMLDivElement | null) => {
+      viewportRef.current = node;
+      if (!node) return undefined;
+      node.style.overflowAnchor = pinnedSection.current === null ? "" : "none";
+      const content = node.firstElementChild;
+      const root = node.parentElement ?? node;
+      const releasePin = () => {
+        if (pinnedSection.current !== null) setPin(null, null);
+      };
+      root.addEventListener("wheel", releasePin, { passive: true });
+      root.addEventListener("pointerdown", releasePin, { passive: true });
+      root.addEventListener("touchstart", releasePin, { passive: true });
+      node.addEventListener("keydown", releasePin, { passive: true });
+      const observer =
+        content instanceof HTMLElement
+          ? new ResizeObserver(() => {
+              const targetId = pinnedTargetId.current;
+              if (pinnedSection.current === null || targetId === null) return;
+              const target = document.getElementById(targetId);
+              scrollInsideViewport(node, target, false);
+            })
+          : null;
+      if (observer && content instanceof HTMLElement) observer.observe(content);
+      return () => {
+        observer?.disconnect();
+        root.removeEventListener("wheel", releasePin);
+        root.removeEventListener("pointerdown", releasePin);
+        root.removeEventListener("touchstart", releasePin);
+        node.removeEventListener("keydown", releasePin);
+      };
+    },
+    [setPin],
+  );
 
   const revealNavItem = (id: NavSectionId) => {
     navRef.current
@@ -1976,10 +1994,7 @@ export function Preferences({ index }: { index: AtlasIndex }) {
   };
 
   const jumpTo = (id: NavSectionId) => {
-    pinnedSection.current = id;
-    pinnedTargetId.current = `prefs-${id}`;
-    pinnedScrollTop.current = null;
-    ignoreScrollUntil.current = performance.now() + 500;
+    setPin(id, `prefs-${id}`);
     setActiveSection(id);
     revealNavItem(id);
     const target = document.getElementById(`prefs-${id}`);
@@ -1988,10 +2003,7 @@ export function Preferences({ index }: { index: AtlasIndex }) {
   };
 
   const reviewConfigHealth = () => {
-    pinnedSection.current = null;
-    pinnedTargetId.current = null;
-    pinnedScrollTop.current = null;
-    ignoreScrollUntil.current = performance.now() + 500;
+    setPin(null, null);
     const target = document.getElementById("prefs-config-health");
     scrollInsideViewport(viewportRef.current, target, true);
     target?.focus({ preventScroll: true });
@@ -1999,23 +2011,7 @@ export function Preferences({ index }: { index: AtlasIndex }) {
 
   const syncActiveOnScroll = () => {
     const viewport = viewportRef.current;
-    if (!viewport) return;
-    if (performance.now() < ignoreScrollUntil.current) {
-      if (pinnedSection.current !== null) pinnedScrollTop.current = viewport.scrollTop;
-      return;
-    }
-    if (pinnedSection.current !== null) {
-      if (
-        pinnedScrollTop.current === null ||
-        Math.abs(viewport.scrollTop - pinnedScrollTop.current) < 6
-      ) {
-        if (pinnedScrollTop.current === null) pinnedScrollTop.current = viewport.scrollTop;
-        return;
-      }
-      pinnedSection.current = null;
-      pinnedTargetId.current = null;
-      pinnedScrollTop.current = null;
-    }
+    if (!viewport || pinnedSection.current !== null) return;
     const atBottom = viewport.scrollTop + viewport.clientHeight >= viewport.scrollHeight - 4;
     let current: NavSectionId = visibleNav[0]?.id ?? "chat";
     if (atBottom && visibleNav.length > 0) {
@@ -2046,12 +2042,9 @@ export function Preferences({ index }: { index: AtlasIndex }) {
           data-preferences
           initialFocus={() => {
             const initial = navSectionFor(section);
-            pinnedSection.current = section ? initial : null;
             const target = landing(section);
-            pinnedTargetId.current = section ? (target?.id ?? `prefs-${initial}`) : null;
+            setPin(section ? initial : null, section ? (target?.id ?? `prefs-${initial}`) : null);
             scrollInsideViewport(viewportRef.current, target, false);
-            pinnedScrollTop.current = section ? (viewportRef.current?.scrollTop ?? null) : null;
-            ignoreScrollUntil.current = section ? performance.now() + 200 : 0;
             revealNavItem(initial);
             return target;
           }}
@@ -2109,7 +2102,6 @@ export function Preferences({ index }: { index: AtlasIndex }) {
           <ScrollBox
             fadeBg="surface"
             className="min-h-0 flex-1"
-            viewportClassName="[overflow-anchor:none]"
             viewportRef={attachViewport}
             viewportTabIndex={-1}
             contentClassName="pb-12"

@@ -1019,7 +1019,7 @@ export function ChatPanel({
   // The starters matter more than the rest of the greeting where both do not fit.
   const briefGreeting = layout.mapHeight < 500 || layout.height < 400;
   // Short floating Chat reclaims composer height by folding to one row and moving the picker into its uncrowded header.
-  const compactComposer = isFloating && (layout.shortDesktopMap || layout.height < 360);
+  const compactComposer = isFloating && (layout.shortDesktopMap || layout.height < 380);
   const showWidthHandle = !layout.narrowDesktopMap && layout.maxW > layout.minW + 8;
   const showHeightHandle = !layout.shortDesktopMap && layout.maxH > layout.minH + 8;
   const showCornerHandle = showWidthHandle && showHeightHandle;
