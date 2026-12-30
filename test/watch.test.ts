@@ -136,8 +136,6 @@ describe("Watcher", () => {
       return node?.kind === "skill" && node.description === "swapped";
     });
 
-    // Let any trailing inotify event from the two renames finish debouncing before asserting silence.
-    await wait(100);
     // Edits to the new folder trigger rescans; edits to the old renamed folder do not.
     const afterSwapScan = service.scannedAt;
     await fs.writeFile(path.join(oldDir, "SKILL.md"), "ignored", "utf8");
