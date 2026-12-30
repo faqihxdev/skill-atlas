@@ -55,13 +55,14 @@ jobs:
             echo "Release $GITHUB_REF_NAME already exists."
             exit 1
           fi
-          gh release create "$GITHUB_REF_NAME" \
-            --draft \
-            --title "Skill Atlas $GITHUB_REF_NAME" \
-            --notes "See the commits for changes. Signed in-app updates are included in \`latest.json\`."
-          RELEASE_ID="$(gh api "repos/${GITHUB_REPOSITORY}/releases" --jq ".[] | select(.tag_name == \"${GITHUB_REF_NAME}\" and .draft == true) | .id" | head -n 1)"
-          if [ -z "$RELEASE_ID" ]; then
-            echo "Failed to look up created draft release ID."
+          RELEASE_ID="$(gh api --method POST "repos/${GITHUB_REPOSITORY}/releases" \
+            -f tag_name="$GITHUB_REF_NAME" \
+            -f name="Skill Atlas $GITHUB_REF_NAME" \
+            -f body='See the commits for changes. Signed in-app updates are included in `latest.json`.' \
+            -F draft=true \
+            --jq '.id')"
+          if [ -z "$RELEASE_ID" ] || [ "$RELEASE_ID" = "null" ]; then
+            echo "Failed to create draft release."
             exit 1
           fi
           echo "release_id=${RELEASE_ID}" >> "$GITHUB_OUTPUT"
