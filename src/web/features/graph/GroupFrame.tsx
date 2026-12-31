@@ -1,7 +1,6 @@
 import type { Node, NodeProps } from "@xyflow/react";
 import { ChevronRight } from "lucide-react";
 import type { CSSProperties } from "react";
-import type { Severity } from "../../../shared/atlas.ts";
 import { useUi } from "../../shared/state/ui.ts";
 import { KIND_COLOR, SeverityMark } from "../../shared/ui/Marks.tsx";
 import { plural } from "../../shared/utils/format.ts";
@@ -30,9 +29,9 @@ interface FrameData extends Record<string, unknown> {
   selected: boolean;
   /** Previewed via Chat or Inspector hover/focus (directly or via a member skill when folded). */
   preview: boolean;
-  /** Worst open error or warning inside; shown only while folded, as the cards show their own. */
-  worst: Severity | null;
-  problemCount: number;
+  /** Open error and warning counts inside; shown only while folded, as the cards show their own. */
+  errorCount: number;
+  warningCount: number;
   enter: boolean;
   /** The map's single Tab stop. */
   tabbable: boolean;
@@ -53,11 +52,12 @@ export function GroupFrame({ data }: NodeProps<FrameNode>) {
   const { group, folded } = data;
   const toggleGroup = useUi((state) => state.toggleGroup);
   const setCardFocus = useUi((state) => state.setCardFocus);
-  const showProblems = folded && data.worst !== null && data.problemCount > 0;
+  const showProblems = folded && (data.errorCount > 0 || data.warningCount > 0);
   const label = [
     `Group: ${group.name}`,
     plural(group.ids.length, "skill"),
-    showProblems ? plural(data.problemCount, "error or warning", "errors or warnings") : null,
+    showProblems && data.errorCount > 0 ? plural(data.errorCount, "error") : null,
+    showProblems && data.warningCount > 0 ? plural(data.warningCount, "warning") : null,
   ]
     .filter(Boolean)
     .join(", ");
@@ -130,10 +130,20 @@ export function GroupFrame({ data }: NodeProps<FrameNode>) {
               ({group.ids.length})
             </span>
           </span>
-          {showProblems && data.worst ? (
-            <span className="group-problems ml-auto flex shrink-0 items-center gap-[4px] text-[13px] font-medium">
-              <SeverityMark severity={data.worst} />
-              <span className="cap-box">{data.problemCount}</span>
+          {showProblems ? (
+            <span className="group-problems ml-auto flex shrink-0 items-center gap-[6px] text-[13px] font-medium tabular-nums">
+              {data.errorCount > 0 ? (
+                <span className="flex items-center gap-[4px]">
+                  <SeverityMark severity="error" />
+                  <span className="cap-box">{data.errorCount}</span>
+                </span>
+              ) : null}
+              {data.warningCount > 0 ? (
+                <span className="flex items-center gap-[4px]">
+                  <SeverityMark severity="warning" />
+                  <span className="cap-box">{data.warningCount}</span>
+                </span>
+              ) : null}
             </span>
           ) : null}
         </button>

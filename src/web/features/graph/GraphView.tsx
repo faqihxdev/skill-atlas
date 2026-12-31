@@ -785,27 +785,42 @@ function GraphCanvas({
     [index, visuals, lens, folded],
   );
   const cardCounts = useMemo(() => {
-    const map = new Map<string, { worst: "error" | "warning" | null; problemCount: number }>();
+    const map = new Map<string, { errorCount: number; warningCount: number }>();
     for (const [id, findings] of index.openFindings) {
       const counts = countBySeverity(findings);
-      map.set(id, {
-        worst: counts.error > 0 ? "error" : counts.warning > 0 ? "warning" : null,
-        problemCount: counts.error + counts.warning,
-      });
+      map.set(id, { errorCount: counts.error, warningCount: counts.warning });
     }
     return map;
   }, [index]);
   const groupCounts = useMemo(() => {
-    const map = new Map<string, { worst: "error" | "warning" | null; problemCount: number }>();
+    const map = new Map<string, { errorCount: number; warningCount: number }>();
     for (const group of groups.values()) {
       const counts = countBySeverity(group.ids.flatMap((id) => index.openFindings.get(id) ?? []));
-      map.set(group.id, {
-        worst: counts.error > 0 ? "error" : counts.warning > 0 ? "warning" : null,
-        problemCount: counts.error + counts.warning,
-      });
+      map.set(group.id, { errorCount: counts.error, warningCount: counts.warning });
     }
     return map;
   }, [index, groups]);
+  const duplicateOrigins = useMemo(() => {
+    const map = new Map<string, string>();
+    const scope = index.atlas.scope;
+    if (!scope) return map;
+    const byKey = new Map<string, AtlasNode[]>();
+    for (const visual of visualNodes) {
+      const { node } = visual;
+      const shown = node.kind === "doc" ? node.name.replace(/^notes\//, "") : node.name;
+      const key = `${node.kind}:${node.kind === "doc" && node.role === "note" ? "note" : "main"}:${shown}`;
+      const list = byKey.get(key);
+      if (list) list.push(node);
+      else byKey.set(key, [node]);
+    }
+    for (const list of byKey.values()) {
+      if (list.length < 2) continue;
+      for (const node of list) {
+        map.set(node.id, node.id.includes(":@") ? scope.name : "Global");
+      }
+    }
+    return map;
+  }, [index.atlas.scope, visualNodes]);
 
   const layout = useMemo(
     () =>
@@ -1093,8 +1108,9 @@ function GraphCanvas({
         inFocusSet: (chatFocus !== null || problemsActive) && !filtered,
         connected: connected.has(visual.id),
         dim,
-        worst: counts?.worst ?? null,
-        problemCount: counts?.problemCount ?? 0,
+        errorCount: counts?.errorCount ?? 0,
+        warningCount: counts?.warningCount ?? 0,
+        origin: duplicateOrigins.get(visual.id) ?? null,
         lensNote: lensed.note,
         column: layout.columns.get(visual.id) ?? 0,
         row: rows.get(visual.id) ?? 0,
@@ -1142,8 +1158,8 @@ function GraphCanvas({
         connected: isFolded && connected.has(frame.id),
         selected: isFolded && frame.id === selectedEnd,
         preview: previewed.has(frame.id),
-        worst: counts?.worst ?? null,
-        problemCount: counts?.problemCount ?? 0,
+        errorCount: counts?.errorCount ?? 0,
+        warningCount: counts?.warningCount ?? 0,
         enter,
         tabbable: frame.id === tabStop,
         onArrow: moveFocus,

@@ -1,7 +1,6 @@
 import type { Node, NodeProps } from "@xyflow/react";
 import type { LucideIcon } from "lucide-react";
 import { useCallback, useRef, useState, type CSSProperties } from "react";
-import type { Severity } from "../../../shared/atlas.ts";
 import { prefetchFile } from "../../shared/api/queries.ts";
 import { useChatStore } from "../../shared/state/chatStore.ts";
 import { useUi } from "../../shared/state/ui.ts";
@@ -31,9 +30,11 @@ interface CardData extends Record<string, unknown> {
   /** Connected to the hovered or selected card by a lit link. */
   connected: boolean;
   dim: boolean;
-  /** Worst open error or warning; notes do not mark the card. */
-  worst: Severity | null;
-  problemCount: number;
+  /** Open error and warning counts; notes stay off cards. */
+  errorCount: number;
+  warningCount: number;
+  /** Origin qualifier shown only when another card in the same lane shares this name. */
+  origin: string | null;
   /** How the provider chosen as the lens treats this node. */
   lensNote: string | null;
   /**
@@ -274,10 +275,10 @@ export function AtlasCard({ data }: NodeProps<CardNode>) {
 
   const label = [
     `${kindLabel(node)}: ${node.name}`,
+    data.origin,
     fileCount === null ? null : `${fileCount} files`,
-    data.problemCount > 0
-      ? plural(data.problemCount, "error or warning", "errors or warnings")
-      : null,
+    data.errorCount > 0 ? plural(data.errorCount, "error") : null,
+    data.warningCount > 0 ? plural(data.warningCount, "warning") : null,
     data.lensNote,
   ]
     .filter(Boolean)
@@ -349,7 +350,7 @@ export function AtlasCard({ data }: NodeProps<CardNode>) {
           className="pointer-events-none shrink-0"
         />
         <div
-          className={`pointer-events-none flex min-w-0 flex-1 font-display leading-tight whitespace-nowrap ${
+          className={`pointer-events-none flex min-w-0 flex-1 items-baseline gap-[5px] font-display leading-tight whitespace-nowrap ${
             node.kind === "skill"
               ? "text-[15px] font-semibold text-ink-primary"
               : provider
@@ -358,6 +359,15 @@ export function AtlasCard({ data }: NodeProps<CardNode>) {
           }`}
         >
           <NameText name={name} />
+          {data.origin ? (
+            <span
+              aria-hidden
+              data-card-origin
+              className="max-w-[72px] shrink-0 truncate font-sans text-[11.5px] font-normal text-ink-muted"
+            >
+              {data.origin}
+            </span>
+          ) : null}
         </div>
         <div className="pointer-events-none flex shrink-0 items-center gap-[6px]">
           {/* The hand already shows on the card's own icon, so a second one adds nothing. */}
@@ -365,16 +375,26 @@ export function AtlasCard({ data }: NodeProps<CardNode>) {
           !(data.lensNote === "when invoked" && node.kind === "skill" && node.userInvoked) ? (
             <LensMark note={data.lensNote} />
           ) : null}
-          {data.worst && data.problemCount > 0 ? (
+          {data.errorCount > 0 || data.warningCount > 0 ? (
             <span
-              className={`flex items-center gap-[4px] text-[13px] font-medium ${
+              className={`flex items-center gap-[6px] text-[13px] font-medium tabular-nums ${
                 provider
                   ? "rounded-full bg-canvas px-[6px] py-px text-ink-primary"
                   : "text-ink-secondary"
               }`}
             >
-              <SeverityMark severity={data.worst} />
-              <span className="cap-box">{data.problemCount}</span>
+              {data.errorCount > 0 ? (
+                <span className="flex items-center gap-[4px]">
+                  <SeverityMark severity="error" />
+                  <span className="cap-box">{data.errorCount}</span>
+                </span>
+              ) : null}
+              {data.warningCount > 0 ? (
+                <span className="flex items-center gap-[4px]">
+                  <SeverityMark severity="warning" />
+                  <span className="cap-box">{data.warningCount}</span>
+                </span>
+              ) : null}
             </span>
           ) : null}
           {/* The card's label already says how many files, so screen readers skip this. */}
