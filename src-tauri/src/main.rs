@@ -803,7 +803,17 @@ async fn install_update(app: AppHandle) -> Result<(), String> {
     updater::install(&app).await
 }
 
+const UNINSTALL_CLEANUP_ARG: &str = "--uninstall-cleanup";
+
 fn main() {
+    if std::env::args().any(|arg| arg == UNINSTALL_CLEANUP_ARG) {
+        if let Ok(exe) = std::env::current_exe() {
+            if let Some(exe_dir) = exe.parent() {
+                let _ = cli_path::uninstall_cleanup(exe_dir);
+            }
+        }
+        return;
+    }
     let start_minimized = std::env::args().any(|arg| arg == autostart::MINIMIZED_ARG);
     tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, argv, _cwd| {

@@ -249,6 +249,7 @@ fn bin_dir(exe_dir: &Path, create_if_needed: bool) -> PathBuf {
 mod win_env {
     use super::update_path_list;
     use std::io;
+    use std::path::PathBuf;
     use winreg::enums::{RegType, HKEY_CURRENT_USER, KEY_READ, KEY_WRITE, REG_EXPAND_SZ, REG_SZ};
     use winreg::types::{FromRegValue, ToRegValue};
     use winreg::{RegKey, RegValue};
@@ -347,6 +348,26 @@ mod win_env {
         }
         Ok(())
     }
+
+    pub fn remove_dirs_from_key(env_key: &RegKey, dirs: &[PathBuf]) -> Result<bool, String> {
+        let mut changed = false;
+        for dir in dirs {
+            if update_key_path(env_key, &dir.to_string_lossy(), false)? {
+                changed = true;
+            }
+        }
+        Ok(changed)
+    }
+
+    pub fn remove_user_paths(dirs: &[PathBuf]) -> Result<(), String> {
+        let env = RegKey::predef(HKEY_CURRENT_USER)
+            .open_subkey_with_flags("Environment", KEY_READ | KEY_WRITE)
+            .map_err(|error| format!("could not open HKCU\\Environment for writing: {error}"))?;
+        if remove_dirs_from_key(&env, dirs)? {
+            broadcast_environment_change();
+        }
+        Ok(())
+    }
 }
 
 #[cfg(windows)]
@@ -391,8 +412,7 @@ pub fn install(exe_dir: &Path, resources: &Path) -> Result<CliPathStatus, String
 }
 
 #[cfg(windows)]
-pub fn remove(exe_dir: &Path) -> Result<CliPathStatus, String> {
-    let dir = bin_dir(exe_dir, false);
+fn remove_managed_launchers_in(dir: &Path) {
     let cmd_file = dir.join("skill-atlas.cmd");
     let sh_file = dir.join("skill-atlas");
     if is_managed_launcher(&cmd_file, CMD_MARKER) {
@@ -401,14 +421,37 @@ pub fn remove(exe_dir: &Path) -> Result<CliPathStatus, String> {
     if is_managed_launcher(&sh_file, SH_MARKER) {
         let _ = fs::remove_file(&sh_file);
     }
+}
+
+#[cfg(windows)]
+pub fn remove(exe_dir: &Path) -> Result<CliPathStatus, String> {
+    let dir = bin_dir(exe_dir, false);
+    remove_managed_launchers_in(&dir);
+    let _ = fs::remove_dir(&dir);
     if test_bin_dir().is_none() {
-        win_env::update_user_path(&dir.to_string_lossy(), false)?;
+        win_env::remove_user_paths(&[dir.clone()])?;
     }
     Ok(CliPathStatus {
         installed: false,
         on_path: false,
-        command_path: cmd_file.to_string_lossy().into_owned(),
+        command_path: dir.join("skill-atlas.cmd").to_string_lossy().into_owned(),
     })
+}
+
+/// Invoked by the Windows NSIS pre-uninstall hook (`--uninstall-cleanup`) to clean up managed CLI
+/// launchers and user `PATH` entries across all candidate bin locations without touching foreign
+/// files or unrelated `PATH` entries.
+#[cfg(windows)]
+pub fn uninstall_cleanup(exe_dir: &Path) -> Result<(), String> {
+    let dirs = candidate_bin_dirs(exe_dir);
+    for dir in &dirs {
+        remove_managed_launchers_in(dir);
+        let _ = fs::remove_dir(dir);
+    }
+    if test_bin_dir().is_none() {
+        win_env::remove_user_paths(&dirs)?;
+    }
+    Ok(())
 }
 
 #[cfg(not(windows))]
@@ -477,6 +520,11 @@ pub fn remove(exe_dir: &Path) -> Result<CliPathStatus, String> {
         }
     }
     status(exe_dir)
+}
+
+#[cfg(not(windows))]
+pub fn uninstall_cleanup(exe_dir: &Path) -> Result<(), String> {
+    remove(exe_dir).map(|_| ())
 }
 
 #[cfg(test)]
@@ -581,5 +629,62 @@ mod tests {
 
         let _ = hkcu.delete_subkey_all(&subkey_path);
         let _ = hkcu.delete_subkey(r"Software\SkillAtlasTest");
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn uninstall_cleanup_removes_managed_launchers_and_both_candidate_paths_only() {
+        use winreg::enums::{HKEY_CURRENT_USER, REG_EXPAND_SZ};
+        use winreg::RegKey;
+
+        let base = std::env::temp_dir().join(format!("skill-atlas-uninst-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&base);
+        let managed_bin = base.join("install").join("bin");
+        let foreign_bin = base.join("fallback").join("bin");
+        fs::create_dir_all(&managed_bin).unwrap();
+        fs::create_dir_all(&foreign_bin).unwrap();
+
+        let cmd = managed_bin.join("skill-atlas.cmd");
+        let sh = managed_bin.join("skill-atlas");
+        fs::write(&cmd, format!("@echo off\r\n{CMD_MARKER}\r\n")).unwrap();
+        fs::write(&sh, format!("#!/usr/bin/env sh\n{SH_MARKER}\n")).unwrap();
+
+        let foreign = foreign_bin.join("skill-atlas.cmd");
+        fs::write(&foreign, "@echo off\r\necho custom\r\n").unwrap();
+
+        remove_managed_launchers_in(&managed_bin);
+        let _ = fs::remove_dir(&managed_bin);
+        remove_managed_launchers_in(&foreign_bin);
+        let _ = fs::remove_dir(&foreign_bin);
+
+        // Managed shims and their empty bin folder are removed; foreign files and folders stay.
+        assert!(!cmd.exists());
+        assert!(!sh.exists());
+        assert!(!managed_bin.exists());
+        assert!(foreign.exists());
+        assert!(foreign_bin.exists());
+
+        // Candidate PATH entries are removed together while unrelated entries and REG_EXPAND_SZ remain.
+        let subkey_path = format!(r"Software\SkillAtlasTest\UninstPath-{}", std::process::id());
+        let hkcu = RegKey::predef(HKEY_CURRENT_USER);
+        let (key, _) = hkcu.create_subkey(&subkey_path).unwrap();
+        let initial = format!(
+            r"%USERPROFILE%\Tools;{};{};C:\KeepMe",
+            managed_bin.display(),
+            foreign_bin.display(),
+        );
+        win_env::write_path_to_key(&key, &initial, REG_EXPAND_SZ).unwrap();
+        let changed =
+            win_env::remove_dirs_from_key(&key, &[managed_bin.clone(), foreign_bin.clone()])
+                .unwrap();
+        assert!(changed);
+        let (after, kind) = win_env::read_path_from_key(&key).unwrap().unwrap();
+        assert_eq!(kind, REG_EXPAND_SZ);
+        assert_eq!(after, r"%USERPROFILE%\Tools;C:\KeepMe");
+        assert!(!win_env::remove_dirs_from_key(&key, &[managed_bin, foreign_bin]).unwrap());
+
+        let _ = hkcu.delete_subkey_all(&subkey_path);
+        let _ = hkcu.delete_subkey(r"Software\SkillAtlasTest");
+        let _ = fs::remove_dir_all(&base);
     }
 }
