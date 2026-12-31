@@ -5089,6 +5089,7 @@ const JOURNEYS: Journey[] = [
       const prefs = page.getByRole("dialog", { name: "Preferences" });
       const remove = prefs.getByRole("button", { name: "Remove app" });
       await page.keyboard.press("Control+,");
+      await prefs.locator('[data-prefs-nav="workspaces"]').click();
       await remove.waitFor();
       await page.route("**/api/config", (route) =>
         route.request().method() === "PATCH"

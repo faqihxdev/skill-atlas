@@ -61,6 +61,7 @@ import {
   CONNECTABLE_AGENTS,
   VERIFY_CONNECTION_PROMPT,
   installSkillCommand,
+  resolveAgentModel,
   setupPrompt,
 } from "../../shared/utils/agents.ts";
 import type { AtlasIndex } from "../../shared/utils/atlasIndex.ts";
@@ -140,7 +141,7 @@ function Section({
       role="group"
       aria-labelledby={`prefs-${id}`}
       data-prefs-section={id}
-      className="border-b border-hairline px-5 pt-3.5 pb-4 last:border-b-0"
+      className="px-5 pt-3.5 pb-4"
     >
       <div className="mb-2">
         <h3
@@ -825,8 +826,11 @@ function ChatAgent({ view }: { view: ConfigView | undefined }) {
   // Never show a Model dropdown unless a supported agent is actually active.
   const active = installed.some((item) => item.id === rawActive) ? rawActive : null;
   const models = useModelsQuery(active);
-  const model =
-    (chosen ? chosenModel : null) ?? backends.data?.active.model ?? models.data?.default ?? null;
+  const savedModel =
+    !chosen && (!view?.config.chat?.backend || view.config.chat.backend === active)
+      ? (view?.config.chat?.model ?? null)
+      : null;
+  const activeModel = chosen ? chosenModel : savedModel;
   const visibleSaveError = saveError && saveError.etag === view?.etag ? saveError : null;
 
   const pick = async (backend: AgentBackendId, nextModel: string | null) => {
@@ -1046,34 +1050,22 @@ function ChatAgent({ view }: { view: ConfigView | undefined }) {
       ) : null}
       {active && models.data && models.data.models.length > 0
         ? (() => {
-            const list = models.data.models;
-            const defaultModel = models.data.default ?? null;
-            const exact = model ? list.find((opt) => opt.id === model) : undefined;
-            const claudeDefault =
-              !exact &&
-              active === "claude" &&
-              model !== null &&
-              model === defaultModel &&
-              /^claude-sonnet-/i.test(model)
-                ? list.find((opt) => opt.id === "sonnet")
-                : undefined;
-            const unmatched = !exact && !claudeDefault && model !== null;
-            const selectValue = exact?.id ?? claudeDefault?.id ?? model ?? "";
+            const resolved = resolveAgentModel(
+              active,
+              models.data.models,
+              activeModel,
+              activeModel ? null : (models.data.default ?? backends.data?.active.model ?? null),
+            );
             return (
               <label className={`${ROW} text-[0.8125rem] text-ink-secondary`}>
                 <span className="w-14 shrink-0">Model</span>
                 <select
-                  value={selectValue}
+                  value={resolved.selectedId}
                   className="min-h-[min(2rem,40px)] min-w-0 flex-1 rounded-md border border-control-edge bg-canvas px-2 text-[0.8125rem] text-ink-primary outline-none focus:border-ink-primary touch:min-h-[44px]"
                   onChange={(event) => void pick(active, event.target.value || null)}
                 >
-                  {model === null ? <option value="">Default</option> : null}
-                  {unmatched ? (
-                    <option value={model}>
-                      {model === defaultModel ? `${model} (default)` : `${model} (current)`}
-                    </option>
-                  ) : null}
-                  {list.map((option) => (
+                  {resolved.selectedId === "" ? <option value="">Default</option> : null}
+                  {resolved.options.map((option) => (
                     <option key={option.id} value={option.id}>
                       {option.label}
                     </option>
@@ -2076,8 +2068,13 @@ export function Preferences({ index }: { index: AtlasIndex }) {
           aria-labelledby="prefs-title"
           data-preferences
           initialFocus={() => {
-            if (viewportRef.current) viewportRef.current.scrollTop = 0;
-            return landing(section);
+            const target = landing(section);
+            if (section === "looked") {
+              scrollInsideViewport(viewportRef.current, target, false);
+            } else if (viewportRef.current) {
+              viewportRef.current.scrollTop = 0;
+            }
+            return target;
           }}
           finalFocus={() =>
             preferencesOriginElement() ??
@@ -2144,7 +2141,7 @@ export function Preferences({ index }: { index: AtlasIndex }) {
                 }
                 onDismissBackup={() => setBackupPath(null)}
               />
-              <Tabs.Panel value="chat" className="outline-none">
+              <Tabs.Panel value="chat" keepMounted className="outline-none data-[hidden]:hidden">
                 <Section
                   id="chat"
                   title="In-app Chat"
@@ -2153,7 +2150,7 @@ export function Preferences({ index }: { index: AtlasIndex }) {
                   <ChatAgent view={view} />
                 </Section>
               </Tabs.Panel>
-              <Tabs.Panel value="looks" className="outline-none">
+              <Tabs.Panel value="looks" keepMounted className="outline-none data-[hidden]:hidden">
                 <Section
                   id="looks"
                   title="Skill folders"
@@ -2162,7 +2159,11 @@ export function Preferences({ index }: { index: AtlasIndex }) {
                   <Looks index={index} view={view} initiallyLookedOpen={section === "looked"} />
                 </Section>
               </Tabs.Panel>
-              <Tabs.Panel value="workspaces" className="outline-none">
+              <Tabs.Panel
+                value="workspaces"
+                keepMounted
+                className="outline-none data-[hidden]:hidden"
+              >
                 <Section
                   id="workspaces"
                   title="Projects"
@@ -2171,7 +2172,11 @@ export function Preferences({ index }: { index: AtlasIndex }) {
                   <Workspaces index={index} view={view} />
                 </Section>
               </Tabs.Panel>
-              <Tabs.Panel value="appearance" className="outline-none">
+              <Tabs.Panel
+                value="appearance"
+                keepMounted
+                className="outline-none data-[hidden]:hidden"
+              >
                 <Section
                   id="appearance"
                   title="Appearance"
@@ -2181,13 +2186,17 @@ export function Preferences({ index }: { index: AtlasIndex }) {
                 </Section>
               </Tabs.Panel>
               {desktop ? (
-                <Tabs.Panel value="desktop" className="outline-none">
+                <Tabs.Panel
+                  value="desktop"
+                  keepMounted
+                  className="outline-none data-[hidden]:hidden"
+                >
                   <Section id="desktop" title="Desktop & tray" subtitle="Close and login behavior.">
                     <DesktopSettings />
                   </Section>
                 </Tabs.Panel>
               ) : null}
-              <Tabs.Panel value="checks" className="outline-none">
+              <Tabs.Panel value="checks" keepMounted className="outline-none data-[hidden]:hidden">
                 <Section
                   id="checks"
                   title="Optional checks"
@@ -2196,7 +2205,7 @@ export function Preferences({ index }: { index: AtlasIndex }) {
                   <Checks index={index} view={view} initiallyOpen={section === "checks"} />
                 </Section>
               </Tabs.Panel>
-              <Tabs.Panel value="agent" className="outline-none">
+              <Tabs.Panel value="agent" keepMounted className="outline-none data-[hidden]:hidden">
                 <Section
                   id="agent"
                   title="CLI & external agents"
