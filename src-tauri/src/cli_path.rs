@@ -247,7 +247,7 @@ fn bin_dir(exe_dir: &Path, create_if_needed: bool) -> PathBuf {
 
 #[cfg(windows)]
 mod win_env {
-    use super::update_path_list;
+    use super::{path_contains, update_path_list};
     use std::io;
     use std::path::PathBuf;
     use winreg::enums::{RegType, HKEY_CURRENT_USER, KEY_READ, KEY_WRITE, REG_EXPAND_SZ, REG_SZ};
@@ -324,6 +324,9 @@ mod win_env {
             Some(pair) => pair,
             None => (String::new(), REG_EXPAND_SZ),
         };
+        if !add && !path_contains(&current, dir, true) {
+            return Ok(false);
+        }
         let next = update_path_list(&current, dir, add, true);
         if next == current {
             return Ok(false);
@@ -360,6 +363,9 @@ mod win_env {
     }
 
     pub fn remove_user_paths(dirs: &[PathBuf]) -> Result<(), String> {
+        if dirs.is_empty() {
+            return Ok(());
+        }
         let env = RegKey::predef(HKEY_CURRENT_USER)
             .open_subkey_with_flags("Environment", KEY_READ | KEY_WRITE)
             .map_err(|error| format!("could not open HKCU\\Environment for writing: {error}"))?;
@@ -412,6 +418,15 @@ pub fn install(exe_dir: &Path, resources: &Path) -> Result<CliPathStatus, String
 }
 
 #[cfg(windows)]
+fn is_reparse_point(path: &Path) -> bool {
+    use std::os::windows::fs::MetadataExt;
+    const FILE_ATTRIBUTE_REPARSE_POINT: u32 = 0x0400;
+    fs::symlink_metadata(path).is_ok_and(|meta| {
+        meta.file_type().is_symlink() || (meta.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT) != 0
+    })
+}
+
+#[cfg(windows)]
 fn remove_managed_launchers_in(dir: &Path) {
     let cmd_file = dir.join("skill-atlas.cmd");
     let sh_file = dir.join("skill-atlas");
@@ -423,11 +438,35 @@ fn remove_managed_launchers_in(dir: &Path) {
     }
 }
 
+/// Cleans managed launchers from each candidate `bin` folder, removes real (non-reparse) folders
+/// only when empty, and returns only folders that no longer exist on disk so unrelated or
+/// user-owned `PATH` entries are never dropped.
+#[cfg(windows)]
+fn cleanup_candidate_dirs(dirs: &[PathBuf]) -> Vec<PathBuf> {
+    let mut removed_dirs = Vec::new();
+    for dir in dirs {
+        if is_reparse_point(dir) {
+            continue;
+        }
+        remove_managed_launchers_in(dir);
+        let _ = fs::remove_dir(dir);
+        if matches!(
+            fs::symlink_metadata(dir),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound
+        ) {
+            removed_dirs.push(dir.clone());
+        }
+    }
+    removed_dirs
+}
+
 #[cfg(windows)]
 pub fn remove(exe_dir: &Path) -> Result<CliPathStatus, String> {
     let dir = bin_dir(exe_dir, false);
-    remove_managed_launchers_in(&dir);
-    let _ = fs::remove_dir(&dir);
+    if !is_reparse_point(&dir) {
+        remove_managed_launchers_in(&dir);
+        let _ = fs::remove_dir(&dir);
+    }
     if test_bin_dir().is_none() {
         win_env::remove_user_paths(&[dir.clone()])?;
     }
@@ -444,12 +483,9 @@ pub fn remove(exe_dir: &Path) -> Result<CliPathStatus, String> {
 #[cfg(windows)]
 pub fn uninstall_cleanup(exe_dir: &Path) -> Result<(), String> {
     let dirs = candidate_bin_dirs(exe_dir);
-    for dir in &dirs {
-        remove_managed_launchers_in(dir);
-        let _ = fs::remove_dir(dir);
-    }
+    let gone = cleanup_candidate_dirs(&dirs);
     if test_bin_dir().is_none() {
-        win_env::remove_user_paths(&dirs)?;
+        win_env::remove_user_paths(&gone)?;
     }
     Ok(())
 }
@@ -633,7 +669,8 @@ mod tests {
 
     #[cfg(windows)]
     #[test]
-    fn uninstall_cleanup_removes_managed_launchers_and_both_candidate_paths_only() {
+    fn uninstall_cleanup_removes_only_managed_empty_bins_and_preserves_foreign_or_unmatched_paths() {
+        use std::process::Command;
         use winreg::enums::{HKEY_CURRENT_USER, REG_EXPAND_SZ};
         use winreg::RegKey;
 
@@ -641,8 +678,14 @@ mod tests {
         let _ = fs::remove_dir_all(&base);
         let managed_bin = base.join("install").join("bin");
         let foreign_bin = base.join("fallback").join("bin");
+        let tools_bin = base.join("tools").join("bin");
+        let junction_target = base.join("junction-target");
+        let junction_bin = base.join("junction").join("bin");
         fs::create_dir_all(&managed_bin).unwrap();
         fs::create_dir_all(&foreign_bin).unwrap();
+        fs::create_dir_all(&tools_bin).unwrap();
+        fs::create_dir_all(&junction_target).unwrap();
+        fs::create_dir_all(junction_bin.parent().unwrap()).unwrap();
 
         let cmd = managed_bin.join("skill-atlas.cmd");
         let sh = managed_bin.join("skill-atlas");
@@ -652,37 +695,80 @@ mod tests {
         let foreign = foreign_bin.join("skill-atlas.cmd");
         fs::write(&foreign, "@echo off\r\necho custom\r\n").unwrap();
 
-        remove_managed_launchers_in(&managed_bin);
-        let _ = fs::remove_dir(&managed_bin);
-        remove_managed_launchers_in(&foreign_bin);
-        let _ = fs::remove_dir(&foreign_bin);
+        let mytool = tools_bin.join("mytool.exe");
+        fs::write(&mytool, "tool").unwrap();
 
-        // Managed shims and their empty bin folder are removed; foreign files and folders stay.
+        let junction_file = junction_target.join("keep.txt");
+        fs::write(&junction_file, "keep").unwrap();
+        let mklink = Command::new("cmd")
+            .args([
+                "/C",
+                "mklink",
+                "/J",
+                &junction_bin.to_string_lossy(),
+                &junction_target.to_string_lossy(),
+            ])
+            .status()
+            .unwrap();
+        assert!(mklink.success());
+        assert!(is_reparse_point(&junction_bin));
+
+        let gone = cleanup_candidate_dirs(&[
+            managed_bin.clone(),
+            foreign_bin.clone(),
+            tools_bin.clone(),
+            junction_bin.clone(),
+        ]);
+
+        // Managed shims and their empty bin folder are removed; foreign files, user tool folders,
+        // and directory junctions stay intact and are excluded from PATH removal.
         assert!(!cmd.exists());
         assert!(!sh.exists());
         assert!(!managed_bin.exists());
         assert!(foreign.exists());
         assert!(foreign_bin.exists());
+        assert!(mytool.exists());
+        assert!(tools_bin.exists());
+        assert!(is_reparse_point(&junction_bin));
+        assert!(junction_file.exists());
+        assert_eq!(gone, vec![managed_bin.clone()]);
 
-        // Candidate PATH entries are removed together while unrelated entries and REG_EXPAND_SZ remain.
+        // Only removed bins are dropped from PATH; foreign/tools/junction entries and REG_EXPAND_SZ
+        // remain intact.
         let subkey_path = format!(r"Software\SkillAtlasTest\UninstPath-{}", std::process::id());
         let hkcu = RegKey::predef(HKEY_CURRENT_USER);
         let (key, _) = hkcu.create_subkey(&subkey_path).unwrap();
         let initial = format!(
-            r"%USERPROFILE%\Tools;{};{};C:\KeepMe",
+            r"%USERPROFILE%\Tools;{};{};{};{};C:\KeepMe",
             managed_bin.display(),
             foreign_bin.display(),
+            tools_bin.display(),
+            junction_bin.display(),
         );
         win_env::write_path_to_key(&key, &initial, REG_EXPAND_SZ).unwrap();
-        let changed =
-            win_env::remove_dirs_from_key(&key, &[managed_bin.clone(), foreign_bin.clone()])
-                .unwrap();
+        let changed = win_env::remove_dirs_from_key(&key, &gone).unwrap();
         assert!(changed);
         let (after, kind) = win_env::read_path_from_key(&key).unwrap().unwrap();
         assert_eq!(kind, REG_EXPAND_SZ);
-        assert_eq!(after, r"%USERPROFILE%\Tools;C:\KeepMe");
-        assert!(!win_env::remove_dirs_from_key(&key, &[managed_bin, foreign_bin]).unwrap());
+        assert_eq!(
+            after,
+            format!(
+                r"%USERPROFILE%\Tools;{};{};{};C:\KeepMe",
+                foreign_bin.display(),
+                tools_bin.display(),
+                junction_bin.display(),
+            )
+        );
+        assert!(!win_env::remove_dirs_from_key(&key, &gone).unwrap());
 
+        // When no candidate matches, PATH is not rewritten or normalized at all.
+        let messy = r"C:\A;;C:\B ;C:\C;";
+        win_env::write_path_to_key(&key, messy, REG_EXPAND_SZ).unwrap();
+        assert!(!win_env::remove_dirs_from_key(&key, &[managed_bin]).unwrap());
+        let (after_messy, _) = win_env::read_path_from_key(&key).unwrap().unwrap();
+        assert_eq!(after_messy, messy);
+
+        let _ = fs::remove_dir(&junction_bin);
         let _ = hkcu.delete_subkey_all(&subkey_path);
         let _ = hkcu.delete_subkey(r"Software\SkillAtlasTest");
         let _ = fs::remove_dir_all(&base);

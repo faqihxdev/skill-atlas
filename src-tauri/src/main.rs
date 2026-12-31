@@ -807,10 +807,15 @@ const UNINSTALL_CLEANUP_ARG: &str = "--uninstall-cleanup";
 
 fn main() {
     if std::env::args().any(|arg| arg == UNINSTALL_CLEANUP_ARG) {
-        if let Ok(exe) = std::env::current_exe() {
-            if let Some(exe_dir) = exe.parent() {
-                let _ = cli_path::uninstall_cleanup(exe_dir);
-            }
+        let result = std::env::current_exe()
+            .map_err(|error| format!("could not resolve executable path: {error}"))
+            .and_then(|exe| {
+                let exe_dir = exe.parent().ok_or_else(|| "no executable folder".to_string())?;
+                cli_path::uninstall_cleanup(exe_dir)
+            });
+        if let Err(error) = result {
+            eprintln!("skill-atlas uninstall cleanup failed: {error}");
+            std::process::exit(1);
         }
         return;
     }
