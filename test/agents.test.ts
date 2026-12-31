@@ -19,6 +19,7 @@ describe("agent prompts", () => {
     const desktopFix = configFixPrompt("C:/data/config.json", true);
     expect(desktopFix).toContain("`C:/data/config.json`");
     expect(desktopFix).toContain("skill-atlas config validate");
+    expect(desktopFix).toContain("click Add to PATH in Skill Atlas Preferences");
 
     const browserFix = configFixPrompt("/tmp/config.json", false);
     expect(browserFix).toContain("`/tmp/config.json`");

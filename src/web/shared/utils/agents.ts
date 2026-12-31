@@ -107,7 +107,7 @@ export function configFixPrompt(
 ): string {
   const target = configFile ? `\`${configFile}\`` : "my Skill Atlas `config.json`";
   const validateCmd = isDesktop
-    ? "`skill-atlas config validate` (or `skill-atlas config schema`)"
+    ? "`skill-atlas config validate` (or `skill-atlas config schema`; if `skill-atlas` is not on PATH, ask me to click Add to PATH in Skill Atlas Preferences)"
     : "`node dist/cli.mjs config validate` (or `skill-atlas config validate` if on PATH)";
   return [
     `Fix my broken Skill Atlas config at ${target}.`,

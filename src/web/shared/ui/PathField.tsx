@@ -114,7 +114,7 @@ export function PathField({
       return;
     }
     if (status.kind !== "found" || usable === null) {
-      if (mismatch) setError(mismatch);
+      if (mismatch && !transfer) setError(mismatch);
       return;
     }
     setSaving(true);

@@ -6,6 +6,7 @@ import { Tabs } from "@base-ui/react/tabs";
 import { Toast } from "@base-ui/react/toast";
 import { Check, ChevronRight, ExternalLink, Folder, RefreshCw, Terminal, X } from "lucide-react";
 import { useRef, useState, type ReactNode, type RefObject } from "react";
+import { flushSync } from "react-dom";
 import type { AgentBackendId, ProviderId } from "../../../shared/atlas.ts";
 import {
   addSkillFolder,
@@ -291,13 +292,28 @@ function ConfigHealthCard({
   const resetBtnRef = useRef<HTMLButtonElement | null>(null);
   const cancelBtnRef = useRef<HTMLButtonElement | null>(null);
   const resetNoticeRef = useRef<HTMLDivElement | null>(null);
+  const focusResetNotice = useRef(false);
   const broken = isConfigBroken(view);
 
   if (!broken || !view) {
     if (backupPath === null) return null;
     return (
       <div
-        ref={resetNoticeRef}
+        ref={(el) => {
+          resetNoticeRef.current = el;
+          if (el && focusResetNotice.current) {
+            focusResetNotice.current = false;
+            el.focus({ preventScroll: true });
+            // Base UI's DialogPopup restores focus to the popup on the next animation frame when
+            // the previously focused button unmounts; reclaim focus if that happened.
+            requestAnimationFrame(() => {
+              const dialog = el.closest("[data-preferences]");
+              if (document.activeElement === dialog || document.activeElement === document.body) {
+                el.focus({ preventScroll: true });
+              }
+            });
+          }
+        }}
         id="prefs-config-health"
         tabIndex={-1}
         role="status"
@@ -381,9 +397,11 @@ function ConfigHealthCard({
                 ref={cancelBtnRef}
                 variant="ghost"
                 onClick={() => {
-                  setConfirming(false);
-                  setResetError(null);
-                  requestAnimationFrame(() => resetBtnRef.current?.focus({ preventScroll: true }));
+                  flushSync(() => {
+                    setConfirming(false);
+                    setResetError(null);
+                  });
+                  resetBtnRef.current?.focus({ preventScroll: true });
                 }}
               >
                 Cancel
@@ -396,16 +414,21 @@ function ConfigHealthCard({
                   setResetting(true);
                   setResetError(null);
                   void resetConfig().then((result) => {
-                    setResetting(false);
                     if (!result.ok) {
+                      setResetting(false);
                       setResetError(result.error);
                       return;
                     }
-                    setConfirming(false);
-                    onResetComplete(result.damagedCopy);
-                    requestAnimationFrame(() =>
-                      resetNoticeRef.current?.focus({ preventScroll: true }),
-                    );
+                    focusResetNotice.current = true;
+                    flushSync(() => {
+                      setResetting(false);
+                      setConfirming(false);
+                      onResetComplete(result.damagedCopy);
+                    });
+                    if (resetNoticeRef.current && focusResetNotice.current) {
+                      focusResetNotice.current = false;
+                      resetNoticeRef.current.focus({ preventScroll: true });
+                    }
                   });
                 }}
               >
@@ -424,13 +447,11 @@ function ConfigHealthCard({
               ref={resetBtnRef}
               variant="ghost"
               onClick={() => {
-                setConfirming(true);
-                requestAnimationFrame(() => {
-                  confirmBoxRef.current?.scrollIntoView({
-                    block: "nearest",
-                    behavior: prefersReducedMotion() ? "auto" : "smooth",
-                  });
-                  cancelBtnRef.current?.focus({ preventScroll: true });
+                flushSync(() => setConfirming(true));
+                cancelBtnRef.current?.focus({ preventScroll: true });
+                confirmBoxRef.current?.scrollIntoView({
+                  block: "nearest",
+                  behavior: prefersReducedMotion() ? "auto" : "smooth",
                 });
               }}
             >
@@ -478,7 +499,7 @@ function ConnectAgents({ view }: { view: ConfigView | undefined }) {
   const runAction = async (
     key: string,
     task: () => Promise<string | null>,
-    focusSummaryOnDone = false,
+    onDone?: (problem: string | null) => void,
   ) => {
     if (isBusy) return;
     setBusyIds(new Set([key]));
@@ -492,9 +513,8 @@ function ConnectAgents({ view }: { view: ConfigView | undefined }) {
     setBusyIds(new Set());
     if (problem) {
       setRowErrors((prev) => ({ ...prev, [key]: problem }));
-    } else if (focusSummaryOnDone) {
-      summaryBannerRef.current?.focus({ preventScroll: true });
     }
+    onDone?.(problem);
   };
 
   const runConnectAll = async (ids: readonly ConnectableProviderId[]) => {
@@ -532,6 +552,14 @@ function ConnectAgents({ view }: { view: ConfigView | undefined }) {
   ).length;
   const anyConnected = connectedCount > 0;
   const cli = connections.data?.cli ?? null;
+  const cliBusy = busyIds.has("cli") || busyIds.has("cli-verify");
+  // Latch initial PATH-first ordering while this tab stays open so toggling Add/Remove never swaps
+  // cards under keyboard focus.
+  const [latchedCliFirst, setLatchedCliFirst] = useState<boolean | null>(null);
+  if (latchedCliFirst === null && cli !== null) {
+    setLatchedCliFirst(desktop !== null && !cli.installed);
+  }
+  const cliFirst = latchedCliFirst ?? (desktop !== null && cli !== null && !cli.installed);
 
   const cliCard = desktop ? (
     connections.isPending ? (
@@ -574,7 +602,7 @@ function ConnectAgents({ view }: { view: ConfigView | undefined }) {
             aria-disabled={isBusy}
             onClick={() => void runAction("cli", () => setDesktopCliInPath(!cli.installed))}
           >
-            {busyIds.has("cli")
+            {cliBusy
               ? cli.installed
                 ? "Removing…"
                 : "Adding…"
@@ -622,9 +650,6 @@ function ConnectAgents({ view }: { view: ConfigView | undefined }) {
       </div>
     </div>
   );
-
-  // Surface Add to PATH ahead of agent prompts when the CLI is not yet on PATH.
-  const cliFirst = desktop !== null && cli !== null && !cli.installed;
 
   return (
     <>
@@ -773,10 +798,8 @@ function ConnectAgents({ view }: { view: ConfigView | undefined }) {
                                     variant="secondary"
                                     aria-disabled={isBusy}
                                     onClick={() => {
-                                      setConfirmReplace(meta.id);
-                                      requestAnimationFrame(() =>
-                                        replaceCancelRef.current?.focus({ preventScroll: true }),
-                                      );
+                                      flushSync(() => setConfirmReplace(meta.id));
+                                      replaceCancelRef.current?.focus({ preventScroll: true });
                                     }}
                                   >
                                     Replace with ours…
@@ -813,12 +836,10 @@ function ConnectAgents({ view }: { view: ConfigView | undefined }) {
                                 ref={replaceCancelRef}
                                 variant="ghost"
                                 onClick={() => {
-                                  setConfirmReplace(null);
-                                  requestAnimationFrame(() =>
-                                    replaceBtnRefs.current
-                                      .get(meta.id)
-                                      ?.focus({ preventScroll: true }),
-                                  );
+                                  flushSync(() => setConfirmReplace(null));
+                                  replaceBtnRefs.current
+                                    .get(meta.id)
+                                    ?.focus({ preventScroll: true });
                                 }}
                               >
                                 Cancel
@@ -827,11 +848,19 @@ function ConnectAgents({ view }: { view: ConfigView | undefined }) {
                                 variant="primary"
                                 aria-disabled={isBusy}
                                 onClick={() => {
-                                  setConfirmReplace(null);
                                   void runAction(
                                     meta.id,
                                     () => connectDesktopAgent(meta.id, meta.label, true),
-                                    true,
+                                    (problem) => {
+                                      flushSync(() => setConfirmReplace(null));
+                                      if (problem) {
+                                        replaceBtnRefs.current
+                                          .get(meta.id)
+                                          ?.focus({ preventScroll: true });
+                                      } else {
+                                        summaryBannerRef.current?.focus({ preventScroll: true });
+                                      }
+                                    },
                                   );
                                 }}
                               >
@@ -857,18 +886,31 @@ function ConnectAgents({ view }: { view: ConfigView | undefined }) {
                 {anyConnected ? (
                   <div className="space-y-1.5 rounded-lg border border-hairline bg-canvas px-3 py-2 text-[0.8125rem] text-ink-secondary">
                     {cli && !cli.installed ? (
-                      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-hairline pb-1.5">
-                        <span className="min-w-0 flex-1 leading-snug text-ink-primary">
-                          Add <code className="font-mono">skill-atlas</code> to PATH first so your
-                          agent can run it.
-                        </span>
-                        <Button
-                          variant="secondary"
-                          aria-disabled={isBusy}
-                          onClick={() => void runAction("cli", () => setDesktopCliInPath(true))}
-                        >
-                          {busyIds.has("cli") ? "Adding…" : "Add to PATH"}
-                        </Button>
+                      <div className="space-y-1.5 border-b border-hairline pb-1.5">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <span className="min-w-0 flex-1 leading-snug text-ink-primary">
+                            Add <code className="font-mono">skill-atlas</code> to PATH first so your
+                            agent can run it.
+                          </span>
+                          <Button
+                            variant="secondary"
+                            aria-disabled={isBusy}
+                            onClick={() =>
+                              void runAction("cli-verify", () => setDesktopCliInPath(true))
+                            }
+                          >
+                            {cliBusy ? "Adding…" : "Add to PATH"}
+                          </Button>
+                        </div>
+                        {rowErrors["cli-verify"] ? (
+                          <p
+                            role="alert"
+                            data-connect-error
+                            className="text-[0.78125rem] leading-snug text-ink-primary"
+                          >
+                            {rowErrors["cli-verify"]}
+                          </p>
+                        ) : null}
                       </div>
                     ) : null}
                     <div className="flex flex-wrap items-center justify-between gap-2">
@@ -975,16 +1017,20 @@ function ChatAgent({
         sessionResolved.selectedId !== savedResolved.selectedId));
   const visibleSaveError = saveError && saveError.etag === view?.etag ? saveError : null;
 
+  const [savingDefault, setSavingDefault] = useState(false);
+
   const pick = async (backend: AgentBackendId, nextModel: string | null) => {
     if (configBroken) return;
     const prevChosen = chosen;
     const prevChosenModel = chosenModel;
     setSaveError(null);
+    setSavingDefault(true);
     switchAgent(backend, nextModel);
     const refusal = await saveConfig(
       { chat: { backend, model: nextModel } },
       `Chat uses ${AGENT_SHORT_NAME[backend]}${nextModel ? ` · ${nextModel}` : ""}`,
     );
+    setSavingDefault(false);
     if (refusal) {
       useChatAgent.getState().choose(prevChosen, prevChosenModel);
       setSaveError({ etag: view?.etag, message: refusal.error, backend, model: nextModel });
@@ -1216,7 +1262,7 @@ function ChatAgent({
           </select>
         </label>
       ) : null}
-      {hasSessionOverride && chosen ? (
+      {hasSessionOverride && !savingDefault && chosen ? (
         <div
           data-chat-session-override
           className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-hairline bg-canvas px-3 py-2 text-[0.78125rem] text-ink-secondary"
@@ -2030,6 +2076,13 @@ function DesktopSettings() {
           </p>
         </div>
       ) : null}
+      {error &&
+      ((error.kind === "start" && !serverStopped) ||
+        (error.kind === "switch" && !serverStopped && !blockedByStandalone)) ? (
+        <p role="alert" data-desktop-error="" className="text-[0.78125rem] text-ink-primary">
+          {error.message}
+        </p>
+      ) : null}
 
       <ul className="divide-y divide-hairline rounded-lg border border-hairline bg-canvas">
         <li>
@@ -2190,11 +2243,16 @@ function UndoBar({ onAfterUndo }: { onAfterUndo: () => void }) {
 
 /** Where a link asked Preferences to open, or its title. */
 function landing(section: PreferencesSection | null): HTMLElement | null {
-  if (section === "workspaces") return document.getElementById("prefs-project-path");
-  if (section === "looks") return document.getElementById("prefs-skill-path");
-  if (section === "looked") return document.getElementById("prefs-looked-toggle");
-  if (section) return document.getElementById(`prefs-${section}`);
-  return document.getElementById("prefs-title");
+  let target: HTMLElement | null = null;
+  if (section === "workspaces") target = document.getElementById("prefs-project-path");
+  else if (section === "looks") target = document.getElementById("prefs-skill-path");
+  else if (section === "looked") target = document.getElementById("prefs-looked-toggle");
+  else if (section) target = document.getElementById(`prefs-${section}`);
+  else target = document.getElementById("prefs-title");
+  if (target && "disabled" in target && (target as HTMLInputElement).disabled) {
+    return document.getElementById("prefs-config-health") ?? document.getElementById("prefs-title");
+  }
+  return target;
 }
 
 function scrollInsideViewport(
