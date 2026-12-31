@@ -107,6 +107,14 @@ export function SvgFileView({
           <img
             src={dataUrl}
             alt={name}
+            onLoad={(event) => {
+              if (
+                event.currentTarget.naturalWidth === 0 ||
+                event.currentTarget.naturalHeight === 0
+              ) {
+                setFailedText(text);
+              }
+            }}
             onError={() => setFailedText(text)}
             className="max-h-[60vh] max-w-full object-contain"
           />

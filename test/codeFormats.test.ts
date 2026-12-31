@@ -71,6 +71,23 @@ describe("code highlighting", () => {
 
     expect(highlightLines(hljs!, "a".repeat(MAX_HIGHLIGHT_CHARS + 1), "typescript")).toBeNull();
   });
+
+  it("loads cyclic embedded grammar pairs concurrently on a fresh module without deadlocking", async () => {
+    vi.resetModules();
+    const fresh = await import("../src/web/shared/utils/codeHighlight.ts");
+    const [xml, js, ts, md] = await Promise.all([
+      fresh.loadLanguage("xml"),
+      fresh.loadLanguage("javascript"),
+      fresh.loadLanguage("typescript"),
+      fresh.loadLanguage("markdown"),
+    ]);
+    expect(xml).not.toBeNull();
+    expect(js).not.toBeNull();
+    expect(ts).not.toBeNull();
+    expect(md).not.toBeNull();
+    expect(fresh.readyHighlighter("javascript")).not.toBeNull();
+    expect(fresh.readyHighlighter("xml")).not.toBeNull();
+  });
 });
 
 describe("delimited table parser (CSV/TSV)", () => {

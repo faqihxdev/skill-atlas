@@ -1,3 +1,5 @@
+import { plural } from "./format.ts";
+
 export type StructuredFormat = "json" | "jsonl" | "yaml" | "toml";
 
 export type StructuredResult =
@@ -42,7 +44,7 @@ function safeObjectLabel(value: object): string {
   if (Array.isArray(value)) return `[Array(${value.length})]`;
   if (value instanceof Set) return `[Set(${value.size})]`;
   if (value instanceof Map) return `[Map(${value.size})]`;
-  if (isPlainObject(value)) return `{${Object.keys(value).length} keys}`;
+  if (isPlainObject(value)) return `{${plural(Object.keys(value).length, "key")}}`;
   return "[Object]";
 }
 

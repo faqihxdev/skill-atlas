@@ -240,7 +240,7 @@ export function languageForPath(filePath: string | null | undefined): string | n
 let corePromise: Promise<HLJSApi> | null = null;
 let loadedCore: HLJSApi | null = null;
 const registered = new Set<string>();
-const loadingLang = new Map<string, Promise<HLJSApi>>();
+const loadingSingle = new Map<string, Promise<void>>();
 
 async function loadCore(): Promise<HLJSApi> {
   if (loadedCore) return loadedCore;
@@ -251,46 +251,55 @@ async function loadCore(): Promise<HLJSApi> {
   return corePromise;
 }
 
-/** Synchronously returns the core instance when `language` is already registered, or null. */
+function withEmbedded(language: string, all = new Set<string>()): Set<string> {
+  if (all.has(language) || !(language in LOADERS)) return all;
+  all.add(language);
+  for (const dep of DEPENDENCIES[language] ?? []) withEmbedded(dep, all);
+  return all;
+}
+
+/** Synchronously returns the core instance when `language` and its embedded grammars are ready. */
 export function readyHighlighter(language: string | null): HLJSApi | null {
-  if (!language || !loadedCore || !registered.has(language)) return null;
+  if (!language || !loadedCore || !(language in LOADERS)) return null;
+  for (const name of withEmbedded(language)) {
+    if (!registered.has(name)) return null;
+  }
   return loadedCore;
 }
 
-/** Lazily loads `highlight.js/lib/core` and the grammar for `language` (plus any embedded grammar). */
-export async function loadLanguage(
-  language: string,
-  visiting = new Set<string>(),
-): Promise<HLJSApi | null> {
+async function registerSingle(core: HLJSApi, language: string): Promise<void> {
+  if (registered.has(language)) return;
   const loader = LOADERS[language];
-  if (!loader) return null;
-  if (loadedCore && registered.has(language)) return loadedCore;
-  if (visiting.has(language)) return loadCore();
-  const inflight = loadingLang.get(language);
-  if (inflight) return inflight;
-  visiting.add(language);
-  const promise = (async () => {
-    const core = await loadCore();
-    const deps = DEPENDENCIES[language] ?? [];
-    for (const dep of deps) {
-      if (!registered.has(dep) && !visiting.has(dep)) await loadLanguage(dep, visiting);
-    }
-    if (!registered.has(language)) {
-      const mod = await loader();
-      core.registerLanguage(language, mod.default);
-      registered.add(language);
-    }
-    return core;
-  })();
-  loadingLang.set(language, promise);
-  try {
-    return await promise;
-  } catch (error) {
-    loadingLang.delete(language);
-    throw error;
-  } finally {
-    visiting.delete(language);
+  if (!loader) return;
+  let inflight = loadingSingle.get(language);
+  if (!inflight) {
+    inflight = loader()
+      .then((mod) => {
+        if (!registered.has(language)) {
+          core.registerLanguage(language, mod.default);
+          registered.add(language);
+        }
+      })
+      .finally(() => {
+        loadingSingle.delete(language);
+      });
+    loadingSingle.set(language, inflight);
   }
+  await inflight;
+}
+
+/**
+ * Lazily loads `highlight.js/lib/core` and the grammar for `language` plus all transitively
+ * embedded grammars. Each grammar loads independently so concurrent cyclic pairs (such as `xml`
+ * and `javascript`) can never deadlock.
+ */
+export async function loadLanguage(language: string): Promise<HLJSApi | null> {
+  if (!(language in LOADERS)) return null;
+  const ready = readyHighlighter(language);
+  if (ready) return ready;
+  const core = await loadCore();
+  await Promise.all([...withEmbedded(language)].map((name) => registerSingle(core, name)));
+  return core;
 }
 
 const ENTITIES: Record<string, string> = {
