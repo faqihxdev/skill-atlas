@@ -7,8 +7,9 @@ import { useUi } from "../../shared/state/ui.ts";
 import { IconButton } from "../../shared/ui/Button.tsx";
 import { LiveStatusButton } from "../../shared/ui/LiveStatus.tsx";
 import { LensMenu, ThemeMenu } from "../../shared/ui/PanelMenus.tsx";
+import { trackHorizontalOverflow } from "../../shared/ui/ScrollBox.tsx";
 import { Tip } from "../../shared/ui/Tip.tsx";
-import { countProblems, type AtlasIndex } from "../../shared/utils/atlasIndex.ts";
+import { countProblems, isEmptyAtlas, type AtlasIndex } from "../../shared/utils/atlasIndex.ts";
 import type { ChatLayout } from "../../shared/utils/chatLayout.ts";
 import { DUR_MID, easeOutSoft, motionMs } from "../../shared/utils/motion.ts";
 import { noteManualCameraMove } from "./hoverGuard.ts";
@@ -79,12 +80,21 @@ export function GraphControls({
   const chatFillsMap =
     chatVisible && chatLayout.presentation === "floating" && chatLayout.shortDesktopMap;
   const problems = countProblems(index);
-  const hasNodes = index.atlas.nodes.length > 0;
+  const hasNodes = !isEmptyAtlas(index.atlas.nodes);
   const hasProviders = index.atlas.nodes.some((node) => node.kind === "provider");
 
   return (
     <div data-map-toolbar className="flex max-w-full flex-wrap items-start justify-start gap-[8px]">
-      <div className={PILL} data-map-pill="global">
+      <div
+        ref={trackHorizontalOverflow}
+        className={`${PILL} scroll-fade-mask-x max-md:[@media(max-height:499px)]:flex-nowrap max-md:[@media(max-height:499px)]:overflow-x-auto max-md:[@media(max-height:499px)]:[scrollbar-width:none] max-md:[@media(max-height:499px)]:[&::-webkit-scrollbar]:hidden`}
+        data-map-pill="global"
+        onFocus={(event) => {
+          if (window.innerHeight < 500 && event.target instanceof HTMLElement) {
+            event.target.scrollIntoView({ block: "nearest", inline: "nearest" });
+          }
+        }}
+      >
         {workspaceMenu ? <span className={RUN}>{workspaceMenu}</span> : null}
         <span className={RUN}>
           {hasNodes ? (

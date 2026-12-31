@@ -63,6 +63,27 @@ impl Backend {
     fn owns_server(&self) -> bool {
         self.ready.load(Ordering::SeqCst) && !self.attached.load(Ordering::SeqCst)
     }
+
+    fn has_owned_child(&self) -> bool {
+        self.owned.lock().is_ok_and(|guard| guard.is_some())
+    }
+
+    /// True only when no owned child is held, so a recovering owned sidecar is never misclassified
+    /// as an external attached server.
+    fn can_attach_external(&self) -> bool {
+        Self::should_attach_external(self.owns_server(), self.has_owned_child())
+    }
+
+    fn should_attach_external(owns_server: bool, has_owned_child: bool) -> bool {
+        !owns_server && !has_owned_child
+    }
+
+    /// Applies an HTTP health probe for a live owned sidecar; returns `(running, tray_changed)`.
+    fn sync_owned_health(&self, healthy: bool) -> (bool, bool) {
+        let was_ready = self.ready.swap(healthy, Ordering::SeqCst);
+        let was_attached = self.attached.swap(false, Ordering::SeqCst);
+        (healthy, was_ready != healthy || was_attached)
+    }
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -189,8 +210,12 @@ fn sync_server_liveness(app: &AppHandle) -> bool {
         }
     }
     if owned_alive {
-        backend.ready.store(true, Ordering::SeqCst);
-        return true;
+        let healthy = server_url(app).is_some_and(|url| sidecar::health_ok(url.as_str()));
+        let (running, changed) = backend.sync_owned_health(healthy);
+        if changed {
+            update_tray_chrome(app);
+        }
+        return running;
     }
     if owned_died {
         backend.ready.store(false, Ordering::SeqCst);
@@ -399,7 +424,7 @@ async fn set_start_at_login(app: AppHandle, enabled: bool) -> Result<DesktopStat
                 &task_name,
                 &paths.log_file,
             )?;
-            if standalone && !backend.owns_server() {
+            if standalone && !backend.owns_server() && !backend.has_owned_child() {
                 return Err(
                     "Skill Atlas is running from a separate login task. Use Switch to tray app instead."
                         .into(),
@@ -443,7 +468,7 @@ async fn start_local_server(app: AppHandle) -> Result<DesktopStateDto, String> {
         {
             return collect_desktop_state(&app);
         }
-        if !backend.owns_server()
+        if backend.can_attach_external()
             && server_url(&app).is_some_and(|url| sidecar::health_ok(url.as_str()))
         {
             backend.attached.store(true, Ordering::SeqCst);
@@ -475,6 +500,7 @@ async fn switch_to_tray_owner(app: AppHandle) -> Result<DesktopStateDto, String>
             &task_name,
             &paths.log_file,
         )?;
+        sync_server_liveness(&app);
 
         if backend.owns_server() {
             let (prev_keep_in_tray, was_login_enabled) =
@@ -531,6 +557,9 @@ async fn switch_to_tray_owner(app: AppHandle) -> Result<DesktopStateDto, String>
             }
         }
 
+        if let Some(prev) = backend.owned.lock().ok().and_then(|mut guard| guard.take()) {
+            prev.stop();
+        }
         spawn_owned_sidecar(&app, &paths)?;
         if let Some(error) = removal_warning {
             return Err(format!(
@@ -860,4 +889,55 @@ fn main() {
             RunEvent::Reopen { .. } => focus(app),
             _ => {}
         });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn owned_liveness_reflects_health_and_tray_transitions() {
+        let backend = Backend::default();
+        backend.keep_in_tray.store(true, Ordering::SeqCst);
+
+        // Initial healthy probe marks server ready and requests tray chrome update.
+        assert_eq!(backend.sync_owned_health(true), (true, true));
+        assert!(backend.owns_server());
+        assert!(backend.should_hide_on_close());
+
+        // Repeated healthy probe keeps state with no redundant tray update.
+        assert_eq!(backend.sync_owned_health(true), (true, false));
+
+        // Hung (alive but unresponsive) owned server flips ready off and updates tray chrome.
+        assert_eq!(backend.sync_owned_health(false), (false, true));
+        assert!(!backend.owns_server());
+        assert!(!backend.should_hide_on_close());
+
+        // Subsequent failed polls do not churn tray chrome.
+        assert_eq!(backend.sync_owned_health(false), (false, false));
+
+        // If the server recovers on its own, ownership and readiness return cleanly.
+        assert_eq!(backend.sync_owned_health(true), (true, true));
+        assert!(backend.owns_server());
+        assert!(backend.should_hide_on_close());
+
+        // If `attached` was ever set while an owned child existed, syncing owned health clears it.
+        backend.attached.store(true, Ordering::SeqCst);
+        assert_eq!(backend.sync_owned_health(true), (true, true));
+        assert!(!backend.attached.load(Ordering::SeqCst));
+        assert!(backend.owns_server());
+    }
+
+    #[test]
+    fn held_owned_child_never_falls_into_external_attach_even_when_unready() {
+        assert!(!Backend::should_attach_external(false, true));
+        assert!(!Backend::should_attach_external(true, true));
+        assert!(!Backend::should_attach_external(true, false));
+        assert!(Backend::should_attach_external(false, false));
+
+        let backend = Backend::default();
+        assert!(backend.can_attach_external());
+        backend.ready.store(true, Ordering::SeqCst);
+        assert!(!backend.can_attach_external());
+    }
 }

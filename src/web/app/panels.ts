@@ -8,6 +8,7 @@ import type { WorkspaceMenu } from "../features/workspace/WorkspaceMenu.tsx";
 import { queryClient } from "../shared/api/queries.ts";
 import { reportError } from "../shared/api/report.ts";
 import type { Atlas } from "../../shared/atlas.ts";
+import { isEmptyAtlas } from "../shared/utils/atlasIndex.ts";
 import { useUi } from "../shared/state/ui.ts";
 import { notifyError } from "../shared/ui/Toasts.tsx";
 import type { MobileSheetHeader } from "./MobileSheetHeader.tsx";
@@ -51,9 +52,10 @@ interface PanelSource {
   warmWhenIdle?: boolean;
 }
 
-/** The scan found nothing at all: no provider, file, server or skill. */
+/** The scan found nothing at all: no provider, file, server or user skill. */
 function emptyMachine(): boolean {
-  return queryClient.getQueryData<Atlas>(["atlas"])?.nodes.length === 0;
+  const nodes = queryClient.getQueryData<Atlas>(["atlas"])?.nodes;
+  return nodes !== undefined && isEmptyAtlas(nodes);
 }
 
 /** True when the scan lists a project workspace whose folder is there. */

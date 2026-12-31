@@ -1,3 +1,5 @@
+import { findHighlightSpans, indexOfAllowed, isShortWord } from "../../../shared/searchMatch.ts";
+
 export const SEARCH_HIGHLIGHT_NAME = "search-match";
 
 const SKIP_TAGS = new Set(["SVG", "STYLE", "SCRIPT"]);
@@ -19,68 +21,18 @@ const BREAK_TAGS = new Set([
   "H6",
 ]);
 
-function isHighSurrogate(code: number): boolean {
-  return code >= 0xd800 && code <= 0xdbff;
-}
-
-/** Maps each code-unit index in `original.toLowerCase()` back to its span in `original`. */
-function buildLowerMap(original: string): { starts: number[]; ends: number[] } {
-  const starts: number[] = [];
-  const ends: number[] = [];
-  for (let i = 0; i < original.length; i += 1) {
-    const step = isHighSurrogate(original.charCodeAt(i)) && i + 1 < original.length ? 2 : 1;
-    const lowered = original.slice(i, i + step).toLowerCase();
-    for (let k = 0; k < lowered.length; k += 1) {
-      starts.push(i);
-      ends.push(i + step);
-    }
-    if (step === 2) i += 1;
-  }
-  return { starts, ends };
-}
-
 /** Splits a user search string into normalized lowercase query words. */
 export function queryTerms(query: string): string[] {
   return query.replaceAll("\0", " ").toLowerCase().split(/\s+/).filter(Boolean);
 }
 
 /**
- * Finds merged `[start, end)` spans in `text` for every occurrence of the search phrase and
- * individual query words, matching how the palette marks words in its snippets.
+ * Finds merged `[start, end)` spans in `text` for every matching search phrase and query word,
+ * mirroring the server's whole-word and short-word rules so highlights match search results.
  */
 export function findTermSpans(text: string, terms: readonly string[]): [number, number][] {
   const words = terms.map((term) => term.replaceAll("\0", "").toLowerCase()).filter(Boolean);
-  if (words.length === 0 || text.length === 0) return [];
-  const phrase = words.join(" ");
-  const unique = [...new Set(words)];
-  const patterns = phrase !== unique[0] ? [phrase, ...unique] : unique;
-
-  const lower = text.toLowerCase();
-  const sameLength = lower.length === text.length;
-  const map = sameLength ? null : buildLowerMap(text);
-  const toOriginal = (start: number, end: number): [number, number] =>
-    map ? [map.starts[start] ?? 0, map.ends[end - 1] ?? text.length] : [start, end];
-
-  const raw: [number, number][] = [];
-  for (const pattern of patterns) {
-    let pos = lower.indexOf(pattern, 0);
-    while (pos !== -1) {
-      raw.push(toOriginal(pos, pos + pattern.length));
-      pos = lower.indexOf(pattern, pos + pattern.length);
-    }
-  }
-  raw.sort((a, b) => a[0] - b[0] || b[1] - a[1]);
-
-  const spans: [number, number][] = [];
-  for (const span of raw) {
-    const prev = spans.at(-1);
-    if (prev && span[0] <= prev[1]) {
-      prev[1] = Math.max(prev[1], span[1]);
-    } else {
-      spans.push([span[0], span[1]]);
-    }
-  }
-  return spans;
+  return findHighlightSpans(text, words).spans;
 }
 
 /**
@@ -97,11 +49,13 @@ export function primarySpanIndex(
   if (words.length <= 1) return 0;
 
   const phrase = words.join(" ");
+  const phraseLeftReq = isShortWord(words[0] ?? "");
+  const phraseRightReq = isShortWord(words.at(-1) ?? "");
   for (let i = 0; i < spans.length; i += 1) {
     const span = spans[i];
     if (!span) continue;
     const slice = text.slice(span[0], span[1]).toLowerCase().replace(/\s+/g, " ");
-    if (slice.includes(phrase)) return i;
+    if (indexOfAllowed(slice, phrase, 0, phraseLeftReq, phraseRightReq) !== -1) return i;
   }
 
   let bestIndex = 0;
@@ -119,7 +73,8 @@ export function primarySpanIndex(
       const slice = text.slice(next[0], next[1]).toLowerCase();
       chars += next[1] - next[0];
       for (const word of words) {
-        if (slice.includes(word)) seen.add(word);
+        const short = isShortWord(word);
+        if (indexOfAllowed(slice, word, 0, short, short) !== -1) seen.add(word);
       }
     }
     if (seen.size > bestDistinct || (seen.size === bestDistinct && chars > bestChars)) {

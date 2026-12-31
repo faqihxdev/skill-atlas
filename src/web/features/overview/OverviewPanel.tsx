@@ -9,7 +9,12 @@ import { useCopy } from "../../shared/ui/CopyButton.tsx";
 import { SeverityMark } from "../../shared/ui/Marks.tsx";
 import { PathText } from "../../shared/ui/PathText.tsx";
 import { Tip } from "../../shared/ui/Tip.tsx";
-import { countBySeverity, type AtlasIndex } from "../../shared/utils/atlasIndex.ts";
+import {
+  countBySeverity,
+  hasUserSkills,
+  isEmptyAtlas,
+  type AtlasIndex,
+} from "../../shared/utils/atlasIndex.ts";
 import { CHAT_SETUP_PROMPT } from "../../shared/utils/chatPrompt.ts";
 import { copySummaryForChat } from "../../shared/utils/clipboard.ts";
 import { firstSkillsFolder, plural, PROVIDER_LABEL } from "../../shared/utils/format.ts";
@@ -50,7 +55,7 @@ function SummaryCopyButton({
         type="button"
         data-copy-summary
         aria-label={`Copy ${scope} for chat`}
-        className="pressable ml-auto inline-flex min-h-[min(1.75rem,40px)] shrink-0 items-center justify-center gap-1.5 rounded-md border border-control-edge bg-canvas px-2 text-[0.78125rem] font-medium whitespace-nowrap text-ink-secondary hover:border-ink-primary hover:bg-surface-elevated hover:text-ink-primary touch:min-h-[44px] touch:px-2.5"
+        className="pressable ml-auto inline-flex min-h-[min(1.75rem,40px)] shrink-0 items-center justify-center gap-1.5 rounded-md border border-control-edge bg-canvas px-2 text-[0.78125rem] font-medium whitespace-nowrap text-ink-secondary hover:border-ink-primary hover:bg-surface-elevated hover:text-ink-primary touch:min-h-[44px] touch:px-2 @max-[430px]:px-1.5"
         onClick={copy}
       >
         {copied ? (
@@ -58,7 +63,7 @@ function SummaryCopyButton({
         ) : (
           <Copy key="idle" size={13} className="shrink-0" aria-hidden />
         )}
-        <span className="inline-grid place-items-center">
+        <span className="inline-grid place-items-center @max-[410px]:hidden">
           <span
             className={`cap-box col-start-1 row-start-1 tabular-nums transition-opacity duration-(--dur-base) ${copied ? "opacity-0" : "opacity-100"}`}
             aria-hidden={copied}
@@ -176,15 +181,13 @@ function DamagedData({ folder }: { folder: string }) {
 
 /** One line on how the setup stands, for when there is no choice of severities to offer. */
 function healthLine(index: AtlasIndex, counts: ReturnType<typeof countBySeverity>): string {
-  if (index.atlas.nodes.length === 0) {
+  if (isEmptyAtlas(index.atlas.nodes)) {
     return "Nothing checked yet. Findings appear here once Skill Atlas maps a folder.";
   }
   if (counts.error > 0) return `${plural(counts.error, "error")} open.`;
   if (counts.warning > 0) return `${plural(counts.warning, "warning")} open.`;
   if (counts.info > 0) return `No errors or warnings. ${plural(counts.info, "note")} open.`;
-  return index.atlas.nodes.some((node) => node.kind === "skill")
-    ? "No open findings."
-    : "No skills to check yet.";
+  return hasUserSkills(index.atlas.nodes) ? "No open findings." : "No skills to check yet.";
 }
 
 export function OverviewPanel({ index }: { index: AtlasIndex }) {
@@ -202,7 +205,7 @@ export function OverviewPanel({ index }: { index: AtlasIndex }) {
     { id: "all", label: "All", count: counts.error + counts.warning + counts.info },
     ...levels.map((id) => ({ id, label: FILTER_LABEL[id], count: counts[id] })),
   ];
-  const noSkills = nodes.length > 0 && !nodes.some((node) => node.kind === "skill");
+  const noSkills = !isEmptyAtlas(nodes) && !hasUserSkills(nodes);
   const hasConfigError = Boolean(index.atlas.configError);
 
   return (
@@ -240,9 +243,9 @@ export function OverviewPanel({ index }: { index: AtlasIndex }) {
             </h2>
           </div>
           {levels.length >= 2 ? (
-            <div className="flex items-start gap-2 px-2.5 pt-2 pb-2.5">
+            <div className="flex items-start gap-1.5 px-2.5 pt-2 pb-2.5 @max-[430px]:gap-1 @max-[430px]:px-2">
               <div
-                className="flex min-w-0 flex-1 flex-wrap gap-1"
+                className="flex min-w-0 flex-1 flex-wrap gap-1 @max-[430px]:gap-0.5"
                 role="group"
                 aria-label="Show findings of"
               >
@@ -251,7 +254,7 @@ export function OverviewPanel({ index }: { index: AtlasIndex }) {
                     key={item.id}
                     type="button"
                     aria-pressed={activeFilter === item.id}
-                    className="pressable inline-flex min-h-[min(1.75rem,40px)] items-center gap-1.5 rounded-md border border-transparent px-2 text-[0.8125rem] text-ink-muted hover:text-ink-primary touch:min-h-[44px] aria-pressed:border-control-edge aria-pressed:bg-surface-elevated aria-pressed:font-medium aria-pressed:text-ink-primary"
+                    className="pressable inline-flex min-h-[min(1.75rem,40px)] items-center gap-1 rounded-md border border-transparent px-2 text-[0.8125rem] text-ink-muted hover:text-ink-primary touch:min-h-[44px] @max-[430px]:px-1.5 aria-pressed:border-control-edge aria-pressed:bg-surface-elevated aria-pressed:font-medium aria-pressed:text-ink-primary"
                     onClick={() => setFilter(item.id)}
                   >
                     {item.id === "all" ? null : <SeverityMark severity={item.id} silent />}

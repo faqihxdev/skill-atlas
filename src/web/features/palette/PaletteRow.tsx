@@ -27,6 +27,8 @@ export interface Item {
   /** Additional matching lines in the same file beyond the shown line. */
   moreLines?: number;
   hint: string;
+  /** Disambiguating folder for duplicate names in the same lane (display-only, not searched). */
+  folder?: string;
   /** The app's own shortcut for the same action. */
   keys?: string;
   /** File and line, shown in monospace. */
@@ -154,6 +156,11 @@ export const PaletteRow = memo(function PaletteRow({
             <span className="min-w-0 truncate text-[0.90625rem] font-medium text-ink-primary">
               {item.label}
             </span>
+            {item.folder ? (
+              <span className="min-w-0 truncate font-mono text-[0.75rem] text-ink-muted">
+                {item.folder}
+              </span>
+            ) : null}
             {item.location ? (
               <span className="min-w-0 font-mono text-[0.75rem] [overflow-wrap:anywhere] text-ink-muted">
                 {item.location}
@@ -185,24 +192,28 @@ export const PaletteRow = memo(function PaletteRow({
                 {item.detail}
               </span>
             ) : null}
-            {item.hint || item.location ? (
+            {item.hint || item.folder || item.location ? (
               <span className="mt-0.5 block text-[0.78125rem] [overflow-wrap:anywhere] text-ink-muted sm:hidden">
-                {item.hint}
+                {[item.hint, item.folder].filter(Boolean).join(" · ")}
                 {item.location ? (
-                  <span className={item.hint ? "ml-2 font-mono" : "font-mono"}>
+                  <span className={item.hint || item.folder ? "ml-2 font-mono" : "font-mono"}>
                     {item.location}
                   </span>
                 ) : null}
               </span>
             ) : null}
           </span>
-          {item.hint || item.location ? (
+          {item.hint || item.folder || item.location ? (
             <span className="hidden max-w-[40%] shrink-0 flex-col items-end text-right text-[0.78125rem] [overflow-wrap:anywhere] text-ink-muted sm:flex">
-              {item.hint ? <span>{item.hint}</span> : null}
+              {item.hint || item.folder ? (
+                <span>{[item.hint, item.folder].filter(Boolean).join(" · ")}</span>
+              ) : null}
               {item.location ? (
                 <span
                   className={
-                    item.hint ? "mt-0.5 font-mono text-[0.75rem]" : "font-mono text-[0.75rem]"
+                    item.hint || item.folder
+                      ? "mt-0.5 font-mono text-[0.75rem]"
+                      : "font-mono text-[0.75rem]"
                   }
                 >
                   {item.location}

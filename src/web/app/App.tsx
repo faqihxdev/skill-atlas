@@ -22,7 +22,7 @@ import { FindingStepperBar, stepOpenFinding } from "../shared/ui/FindingCallout.
 import { trackPanelFade } from "../shared/ui/panelFade.ts";
 import { ScrollBox } from "../shared/ui/ScrollBox.tsx";
 import { ToastRegion, undoLatest } from "../shared/ui/Toasts.tsx";
-import type { AtlasIndex } from "../shared/utils/atlasIndex.ts";
+import { isEmptyAtlas, type AtlasIndex } from "../shared/utils/atlasIndex.ts";
 import { computeChatLayout, type ChatLayout } from "../shared/utils/chatLayout.ts";
 import { copyNodeForChat, copySummaryForChat } from "../shared/utils/clipboard.ts";
 import { desktop, DESKTOP_TITLEBAR_HEIGHT_PX } from "../shared/utils/desktop.ts";
@@ -616,7 +616,8 @@ export function App() {
         ) ?? null)
       : null;
   const chatVisible = chatOpen && !chatMinimized && ChatPanel !== null;
-  const hidePanel = index.atlas.nodes.length === 0 && !index.atlas.damagedCopy && !selected;
+  const emptyAtlas = isEmptyAtlas(index.atlas.nodes);
+  const hidePanel = emptyAtlas && !index.atlas.damagedCopy && !selected;
   const rootFontPx =
     typeof document === "undefined"
       ? 16
@@ -696,9 +697,7 @@ export function App() {
           data-expanded={effectivePanelExpanded}
           data-width-animate={panelWidthAnimating}
           className={`panel-shell relative flex w-full flex-col border-t border-hairline max-md:min-h-0 max-md:shrink max-md:overflow-hidden max-md:data-[expanded=true]:basis-[86%] md:w-(--panel-width) md:shrink-0 md:border-t-0 md:border-r ${
-            index.atlas.nodes.length === 0 && !mobileChatActive
-              ? "max-md:basis-[22%]"
-              : "max-md:basis-[48%]"
+            emptyAtlas && !mobileChatActive ? "max-md:basis-[22%]" : "max-md:basis-[48%]"
           }`}
           style={{ "--panel-width": `${panelWidth}px` } as CSSProperties}
           onTransitionEnd={(event) => {
@@ -827,7 +826,7 @@ export function App() {
             WorkspaceMenu && hasProjects(index.atlas) ? <WorkspaceMenu index={index} /> : null
           }
         />
-        {SetupCard && index.atlas.nodes.length === 0 ? <SetupCard index={index} /> : null}
+        {SetupCard && emptyAtlas ? <SetupCard index={index} /> : null}
         {isMobile ? null : (
           <MapChat
             index={index}

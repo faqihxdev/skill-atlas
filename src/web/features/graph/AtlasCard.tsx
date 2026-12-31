@@ -127,6 +127,7 @@ function middleElide(name: string, width: number, font: string): string {
 
 interface NameEntry {
   name: string;
+  hasOrigin: boolean;
   /** Latest width delivered by the shared ResizeObserver, or null before the first observation. */
   observedWidth: number | null;
   shown: string | null;
@@ -153,8 +154,14 @@ function flushPendingNames(): void {
     batch.push({ element, entry, width, font });
   }
   pendingNames.clear();
-  // Phase 2: write only elements whose displayed string actually changed.
+  // Phase 2: write only elements whose displayed string or basis actually changed.
   for (const { element, entry, width, font } of batch) {
+    if (entry.hasOrigin) {
+      const fullBasis = `${Math.ceil(textWidth(entry.name, font))}px`;
+      if (element.style.flexBasis !== fullBasis) element.style.flexBasis = fullBasis;
+    } else if (element.style.flexBasis !== "") {
+      element.style.flexBasis = "";
+    }
     const next = middleElide(entry.name, width, font);
     if (next !== entry.shown) {
       entry.shown = next;
@@ -203,14 +210,21 @@ function ensureSharedNameTracking(): ResizeObserver {
  * The name, shortened in the middle to the space it has. The card's own label carries the full
  * name, so this text is only drawn: it is written into the element directly, after measuring.
  */
-function NameText({ name }: { name: string }) {
+function NameText({ name, hasOrigin }: { name: string; hasOrigin: boolean }) {
   return (
     <span
-      className="block min-w-0 flex-1 overflow-hidden text-ellipsis"
+      className={`block min-w-0 overflow-hidden text-ellipsis ${
+        hasOrigin ? "shrink-[1] grow-0" : "flex-1"
+      }`}
       ref={(element) => {
         if (!element) return;
         const observer = ensureSharedNameTracking();
-        nameEntries.set(element, { name, observedWidth: null, shown: element.textContent });
+        nameEntries.set(element, {
+          name,
+          hasOrigin,
+          observedWidth: null,
+          shown: element.textContent,
+        });
         observer.observe(element);
         scheduleNameFlush(element);
         return () => {
@@ -358,12 +372,12 @@ export function AtlasCard({ data }: NodeProps<CardNode>) {
                 : "text-[14.5px] font-medium"
           }`}
         >
-          <NameText name={name} />
+          <NameText name={name} hasOrigin={Boolean(data.origin)} />
           {data.origin ? (
             <span
               aria-hidden
               data-card-origin
-              className="max-w-[56px] min-w-[2.5rem] shrink truncate font-sans text-[11.5px] font-normal text-ink-muted"
+              className="max-w-[110px] min-w-[2.25rem] shrink-[10000] truncate font-sans text-[11.5px] font-normal text-ink-muted"
             >
               {data.origin}
             </span>
@@ -379,7 +393,7 @@ export function AtlasCard({ data }: NodeProps<CardNode>) {
             <span
               className={`flex items-center gap-[6px] text-[13px] font-medium tabular-nums ${
                 provider
-                  ? "rounded-full bg-canvas px-[6px] py-px text-ink-primary"
+                  ? "h-[18px] rounded-full bg-canvas px-[7px] text-ink-primary"
                   : "text-ink-secondary"
               }`}
             >

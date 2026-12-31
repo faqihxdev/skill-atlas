@@ -158,10 +158,14 @@ export function sharedNameFolders(
   atlas: Pick<Atlas, "home" | "scope">,
 ): ReadonlyMap<string, string> {
   const uses = new Map<string, number>();
-  for (const { name } of nodes) uses.set(name, (uses.get(name) ?? 0) + 1);
+  for (const node of nodes) {
+    const key = `${hueOf(node)}:${node.name}`;
+    uses.set(key, (uses.get(key) ?? 0) + 1);
+  }
   const folders = new Map<string, string>();
   for (const node of nodes) {
-    const folder = (uses.get(node.name) ?? 0) > 1 ? itemFolder(node, atlas) : null;
+    const key = `${hueOf(node)}:${node.name}`;
+    const folder = (uses.get(key) ?? 0) > 1 ? itemFolder(node, atlas) : null;
     if (folder) folders.set(node.id, folder);
   }
   return folders;
