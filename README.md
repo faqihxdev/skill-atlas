@@ -64,10 +64,17 @@ pnpm desktop:build    # build platform installers (NSIS, MSI, DMG, AppImage, DEB
 
 ## Set up with an agent
 
-Skill Atlas bundles a setup skill at [`skills/skill-atlas-setup/SKILL.md`](skills/skill-atlas-setup/SKILL.md) so external coding agents can inspect `skill-atlas doctor --json` and preview `config.json` changes with `--dry-run`.
+Skill Atlas bundles an installable setup skill at [`skills/skill-atlas-setup/SKILL.md`](skills/skill-atlas-setup/SKILL.md) so coding agents can inspect `skill-atlas doctor --json` and preview `config.json` changes with `--dry-run`. Paste this into any agent with a shell (after enabling **Add to PATH** in **Preferences -> CLI & agents**, or from a local clone):
 
-- **Desktop app:** open **Preferences -> CLI & agents** to copy a one-time setup prompt, toggle **Add to PATH** for the `skill-atlas` command, or expand **Install reusable setup skill in agents** to connect detected harnesses with one click.
-- **CLI:** run `node dist/cli.mjs install-skill --provider all` (or name one provider: `agents`, `claude`, `codex`, `cursor`, `opencode`, `antigravity`), and `node dist/cli.mjs skill path` to print the bundled skill location.
+```text
+Set up Skill Atlas for this computer.
+Run `skill-atlas skill path` (or read `skills/skill-atlas-setup/SKILL.md` from the repo) and follow it.
+Start with `skill-atlas doctor --json` so every skill, instruction file, workspace, and MCP server I use is mapped cleanly.
+Show me the `config.json` changes with `--dry-run` before applying anything.
+```
+
+- **Desktop app:** open **Preferences -> CLI & agents** to copy a machine-specific prompt, toggle **Add to PATH**, or expand **Install reusable setup skill in agents** to connect detected harnesses with one click.
+- **CLI:** run `node dist/cli.mjs install-skill --provider all` (or name one provider: `agents`, `claude`, `codex`, `cursor`, `opencode`, `antigravity`).
 
 Only `install-skill`, `uninstall-skill`, `autostart`, and the desktop app's explicit **CLI & agents** (reusable skill install and **Add to PATH**) and **Start at login** controls write outside the app data folder.
 
