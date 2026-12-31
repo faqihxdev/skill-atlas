@@ -48,6 +48,8 @@ const skillNodeSchema = z.object({
   description: z.string(),
   frontmatter: z.record(z.string(), z.string()),
   userInvoked: z.boolean(),
+  /** True for Skill Atlas's own bundled setup skill installed by `install-skill`. */
+  bundled: z.optional(z.boolean()),
   /** Folder is a junction or symlink to this target. */
   linkTarget: z.nullable(z.string()),
   registry: z.nullable(

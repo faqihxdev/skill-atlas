@@ -9,7 +9,12 @@ import { useCopy } from "../../shared/ui/CopyButton.tsx";
 import { SeverityMark } from "../../shared/ui/Marks.tsx";
 import { PathText } from "../../shared/ui/PathText.tsx";
 import { Tip } from "../../shared/ui/Tip.tsx";
-import { countBySeverity, type AtlasIndex } from "../../shared/utils/atlasIndex.ts";
+import {
+  countBySeverity,
+  hasUserSkills,
+  isEmptyAtlas,
+  type AtlasIndex,
+} from "../../shared/utils/atlasIndex.ts";
 import { CHAT_SETUP_PROMPT } from "../../shared/utils/chatPrompt.ts";
 import { copySummaryForChat } from "../../shared/utils/clipboard.ts";
 import { firstSkillsFolder, plural, PROVIDER_LABEL } from "../../shared/utils/format.ts";
@@ -176,15 +181,13 @@ function DamagedData({ folder }: { folder: string }) {
 
 /** One line on how the setup stands, for when there is no choice of severities to offer. */
 function healthLine(index: AtlasIndex, counts: ReturnType<typeof countBySeverity>): string {
-  if (index.atlas.nodes.length === 0) {
+  if (isEmptyAtlas(index.atlas.nodes)) {
     return "Nothing checked yet. Findings appear here once Skill Atlas maps a folder.";
   }
   if (counts.error > 0) return `${plural(counts.error, "error")} open.`;
   if (counts.warning > 0) return `${plural(counts.warning, "warning")} open.`;
   if (counts.info > 0) return `No errors or warnings. ${plural(counts.info, "note")} open.`;
-  return index.atlas.nodes.some((node) => node.kind === "skill")
-    ? "No open findings."
-    : "No skills to check yet.";
+  return hasUserSkills(index.atlas.nodes) ? "No open findings." : "No skills to check yet.";
 }
 
 export function OverviewPanel({ index }: { index: AtlasIndex }) {
@@ -202,7 +205,7 @@ export function OverviewPanel({ index }: { index: AtlasIndex }) {
     { id: "all", label: "All", count: counts.error + counts.warning + counts.info },
     ...levels.map((id) => ({ id, label: FILTER_LABEL[id], count: counts[id] })),
   ];
-  const noSkills = nodes.length > 0 && !nodes.some((node) => node.kind === "skill");
+  const noSkills = !isEmptyAtlas(nodes) && !hasUserSkills(nodes);
   const hasConfigError = Boolean(index.atlas.configError);
 
   return (
