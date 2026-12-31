@@ -58,7 +58,7 @@ function SummaryCopyButton({
         ) : (
           <Copy key="idle" size={13} className="shrink-0" aria-hidden />
         )}
-        <span className="inline-grid place-items-center @max-[430px]:hidden">
+        <span className="inline-grid place-items-center @max-[410px]:hidden">
           <span
             className={`cap-box col-start-1 row-start-1 tabular-nums transition-opacity duration-(--dur-base) ${copied ? "opacity-0" : "opacity-100"}`}
             aria-hidden={copied}
