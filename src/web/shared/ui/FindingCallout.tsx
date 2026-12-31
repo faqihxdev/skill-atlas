@@ -233,7 +233,7 @@ export function FindingStepperBar({ index, finding }: { index: AtlasIndex; findi
       <span className="min-w-0 truncate text-[0.75rem] text-ink-muted">
         {contextLabel}
         {!bracketKeys && canStep ? (
-          <span className="ml-1.5 text-ink-muted touch:hidden">(use arrows)</span>
+          <span className="ml-1.5 text-ink-muted touch:hidden">(map uses [ ])</span>
         ) : null}
       </span>
     </div>
