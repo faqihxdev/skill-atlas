@@ -2,9 +2,10 @@ import { Dialog } from "@base-ui/react/dialog";
 import { Radio } from "@base-ui/react/radio";
 import { RadioGroup } from "@base-ui/react/radio-group";
 import { Switch } from "@base-ui/react/switch";
+import { Tabs } from "@base-ui/react/tabs";
 import { Toast } from "@base-ui/react/toast";
 import { Check, ChevronRight, ExternalLink, Folder, RefreshCw, Terminal, X } from "lucide-react";
-import { useCallback, useRef, useState, type ReactNode, type RefObject } from "react";
+import { useRef, useState, type ReactNode, type RefObject } from "react";
 import type { AgentBackendId, ProviderId } from "../../../shared/atlas.ts";
 import {
   addSkillFolder,
@@ -37,7 +38,12 @@ import { leaveWorkspace, switchWorkspace } from "../../shared/api/queries.ts";
 import { reportError } from "../../shared/api/report.ts";
 import { AGENT_SHORT_NAME, useChatAgent } from "../../shared/state/chatAgent.ts";
 import { useChatStore } from "../../shared/state/chatStore.ts";
-import { preferencesOriginElement, useUi, type PreferencesSection } from "../../shared/state/ui.ts";
+import {
+  preferencesOriginElement,
+  useUi,
+  type PreferencesSection,
+  type Theme,
+} from "../../shared/state/ui.ts";
 import { GLOBAL_WORKSPACE, useWorkspace } from "../../shared/state/workspace.ts";
 import { Button, IconButton } from "../../shared/ui/Button.tsx";
 import { CopyButton, CopyIconButton } from "../../shared/ui/CopyButton.tsx";
@@ -46,7 +52,8 @@ import { SeverityMark } from "../../shared/ui/Marks.tsx";
 import { PathField } from "../../shared/ui/PathField.tsx";
 import { PathText } from "../../shared/ui/PathText.tsx";
 import { ProviderLogo } from "../../shared/ui/ProviderLogos.tsx";
-import { ScrollBox } from "../../shared/ui/ScrollBox.tsx";
+import { ScrollBox, trackHorizontalOverflow } from "../../shared/ui/ScrollBox.tsx";
+import { Segmented } from "../../shared/ui/Segmented.tsx";
 import { undoLatest } from "../../shared/ui/Toasts.tsx";
 import { WhereWeLooked } from "../../shared/ui/WhereWeLooked.tsx";
 import {
@@ -54,6 +61,7 @@ import {
   CONNECTABLE_AGENTS,
   VERIFY_CONNECTION_PROMPT,
   installSkillCommand,
+  resolveAgentModel,
   setupPrompt,
 } from "../../shared/utils/agents.ts";
 import type { AtlasIndex } from "../../shared/utils/atlasIndex.ts";
@@ -111,7 +119,7 @@ type NavSectionId = Exclude<PreferencesSection, "looked">;
 
 function navSectionFor(section: PreferencesSection | null): NavSectionId {
   if (section === "looked") return "looks";
-  if (section === "desktop" && !desktop) return "chat";
+  if (section === "desktop" && !desktop) return "appearance";
   return section ?? "chat";
 }
 
@@ -133,7 +141,7 @@ function Section({
       role="group"
       aria-labelledby={`prefs-${id}`}
       data-prefs-section={id}
-      className="border-b border-hairline px-5 pt-3.5 pb-4 last:border-b-0"
+      className="px-5 pt-3.5 pb-4"
     >
       <div className="mb-2">
         <h3
@@ -205,16 +213,18 @@ function ToggleSwitch({
   );
 }
 
-/** Compact 1-line pinned bar so broken-config notice stays visible without collapsing the scroller at 200% text. */
+/** Compact 1-line pinned bar shown only once the full broken-config banner scrolls out of view. */
 function ConfigHealthStrip({
   view,
+  visible,
   onReview,
 }: {
   view: ConfigView | undefined;
+  visible: boolean;
   onReview: () => void;
 }) {
   const broken = view !== undefined && (view.status === "invalid" || view.status === "unsupported");
-  if (!broken) return null;
+  if (!broken || !visible) return null;
   const newer = view.status === "unsupported";
   return (
     <div
@@ -224,11 +234,14 @@ function ConfigHealthStrip({
     >
       <span className="flex min-w-0 flex-1 items-center gap-2">
         <SeverityMark severity={newer ? "warning" : "error"} />
-        <span className="truncate font-medium text-ink-primary">
+        <span className="truncate font-medium text-ink-primary sm:hidden">
+          {newer ? "Newer config" : "Config error"}
+        </span>
+        <span className="hidden truncate font-medium text-ink-primary sm:inline">
           {newer ? "config.json is from a newer Skill Atlas" : "config.json has an error"}
         </span>
       </span>
-      <Button variant="ghost" className="px-2" onClick={onReview}>
+      <Button variant="ghost" className="shrink-0 px-2" onClick={onReview}>
         Review
       </Button>
     </div>
@@ -238,11 +251,13 @@ function ConfigHealthStrip({
 /** Scrollable broken-config details, 2-step reset confirmation, and copyable backup path notice. */
 function ConfigHealthCard({
   view,
+  cardRef,
   backupPath,
   onResetComplete,
   onDismissBackup,
 }: {
   view: ConfigView | undefined;
+  cardRef: RefObject<HTMLDivElement | null>;
   backupPath: string | null;
   onResetComplete: (damagedCopy: string | null) => void;
   onDismissBackup: () => void;
@@ -250,6 +265,7 @@ function ConfigHealthCard({
   const [confirming, setConfirming] = useState(false);
   const [resetting, setResetting] = useState(false);
   const [resetError, setResetError] = useState<string | null>(null);
+  const confirmBoxRef = useRef<HTMLDivElement | null>(null);
   const broken = view !== undefined && (view.status === "invalid" || view.status === "unsupported");
 
   if (!broken || !view) {
@@ -289,6 +305,7 @@ function ConfigHealthCard({
 
   return (
     <div
+      ref={cardRef}
       id="prefs-config-health"
       tabIndex={-1}
       role="alert"
@@ -316,11 +333,23 @@ function ConfigHealthCard({
           </p>
         ) : null}
         {confirming ? (
-          <div className="space-y-2 rounded-md border border-hairline bg-surface p-2.5">
+          <div
+            ref={confirmBoxRef}
+            className="space-y-2 rounded-md border border-hairline bg-surface p-2.5"
+          >
             <p className="text-[0.78125rem] leading-snug text-ink-secondary">
               Resetting moves the current config.json into a backup folder and clears Undo history.
             </p>
             <div className="flex flex-wrap gap-2">
+              <Button
+                variant="ghost"
+                onClick={() => {
+                  setConfirming(false);
+                  setResetError(null);
+                }}
+              >
+                Cancel
+              </Button>
               <Button
                 variant="primary"
                 aria-disabled={resetting}
@@ -341,19 +370,21 @@ function ConfigHealthCard({
               >
                 {resetting ? "Resetting…" : "Confirm reset"}
               </Button>
-              <Button
-                variant="ghost"
-                onClick={() => {
-                  setConfirming(false);
-                  setResetError(null);
-                }}
-              >
-                Cancel
-              </Button>
             </div>
           </div>
         ) : (
-          <Button variant={newer ? "ghost" : "secondary"} onClick={() => setConfirming(true)}>
+          <Button
+            variant={newer ? "ghost" : "secondary"}
+            onClick={() => {
+              setConfirming(true);
+              requestAnimationFrame(() =>
+                confirmBoxRef.current?.scrollIntoView({
+                  block: "nearest",
+                  behavior: prefersReducedMotion() ? "auto" : "smooth",
+                }),
+              );
+            }}
+          >
             Reset to defaults…
           </Button>
         )}
@@ -795,8 +826,11 @@ function ChatAgent({ view }: { view: ConfigView | undefined }) {
   // Never show a Model dropdown unless a supported agent is actually active.
   const active = installed.some((item) => item.id === rawActive) ? rawActive : null;
   const models = useModelsQuery(active);
-  const model =
-    (chosen ? chosenModel : null) ?? backends.data?.active.model ?? models.data?.default ?? null;
+  const savedModel =
+    !chosen && (!view?.config.chat?.backend || view.config.chat.backend === active)
+      ? (view?.config.chat?.model ?? null)
+      : null;
+  const activeModel = chosen ? chosenModel : savedModel;
   const visibleSaveError = saveError && saveError.etag === view?.etag ? saveError : null;
 
   const pick = async (backend: AgentBackendId, nextModel: string | null) => {
@@ -953,13 +987,19 @@ function ChatAgent({ view }: { view: ConfigView | undefined }) {
                 <RadioMark />
               </Radio.Root>
               <ProviderLogo provider={item.id} size={14} className="shrink-0" />
-              <span className="min-w-0 flex-1 text-[0.875rem] text-ink-primary">{item.label}</span>
-              <span className="font-mono text-[0.75rem] text-ink-muted">{item.version ?? ""}</span>
-              {item.keepsLocalLogs ? (
-                <span className="text-[0.75rem] text-ink-muted max-sm:hidden">
-                  Keeps local logs
+              <span className="min-w-0 flex-1">
+                <span className="block text-[0.875rem] leading-snug text-ink-primary">
+                  {item.label}
                 </span>
-              ) : null}
+                {item.keepsLocalLogs ? (
+                  <span className="block text-[0.75rem] leading-snug text-ink-muted">
+                    Keeps local logs
+                  </span>
+                ) : null}
+              </span>
+              <span className="shrink-0 font-mono text-[0.75rem] text-ink-muted">
+                {item.version ?? ""}
+              </span>
             </label>
           ))}
         </RadioGroup>
@@ -1008,23 +1048,33 @@ function ChatAgent({ view }: { view: ConfigView | undefined }) {
           </Button>
         </div>
       ) : null}
-      {active && models.data && models.data.models.length > 0 ? (
-        <label className={`${ROW} text-[0.8125rem] text-ink-secondary`}>
-          <span className="w-14 shrink-0">Model</span>
-          <select
-            value={model ?? ""}
-            className="min-h-[min(2rem,40px)] min-w-0 flex-1 rounded-md border border-control-edge bg-canvas px-2 text-[0.8125rem] text-ink-primary outline-none focus:border-ink-primary touch:min-h-[44px]"
-            onChange={(event) => void pick(active, event.target.value || null)}
-          >
-            {model === null ? <option value="">Default</option> : null}
-            {models.data.models.map((option) => (
-              <option key={option.id} value={option.id}>
-                {option.label}
-              </option>
-            ))}
-          </select>
-        </label>
-      ) : null}
+      {active && models.data && models.data.models.length > 0
+        ? (() => {
+            const resolved = resolveAgentModel(
+              active,
+              models.data.models,
+              activeModel,
+              activeModel ? null : (models.data.default ?? backends.data?.active.model ?? null),
+            );
+            return (
+              <label className={`${ROW} text-[0.8125rem] text-ink-secondary`}>
+                <span className="w-14 shrink-0">Model</span>
+                <select
+                  value={resolved.selectedId}
+                  className="min-h-[min(2rem,40px)] min-w-0 flex-1 rounded-md border border-control-edge bg-canvas px-2 text-[0.8125rem] text-ink-primary outline-none focus:border-ink-primary touch:min-h-[44px]"
+                  onChange={(event) => void pick(active, event.target.value || null)}
+                >
+                  {resolved.selectedId === "" ? <option value="">Default</option> : null}
+                  {resolved.options.map((option) => (
+                    <option key={option.id} value={option.id}>
+                      {option.label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            );
+          })()
+        : null}
       <div className="flex flex-wrap items-center gap-2">
         <button
           type="button"
@@ -1570,14 +1620,11 @@ function DesktopUpdates() {
   };
 
   return (
-    <div
-      data-desktop-updates
-      className="space-y-2 rounded-lg border border-hairline bg-canvas px-3 py-2.5"
-    >
+    <li data-desktop-updates className="space-y-2 px-3 py-2.5">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
-            <span className="text-[0.84375rem] font-medium text-ink-primary">App updates</span>
+            <span className="text-[0.8125rem] font-medium text-ink-primary">App updates</span>
             {status ? (
               <span className="font-mono text-[0.75rem] text-ink-muted">
                 v{status.currentVersion}
@@ -1631,6 +1678,28 @@ function DesktopUpdates() {
           {error}
         </p>
       ) : null}
+    </li>
+  );
+}
+
+const THEME_OPTIONS: readonly { value: Theme; label: string }[] = [
+  { value: "system", label: "Follow the system" },
+  { value: "dark", label: "Dark" },
+  { value: "light", label: "Light" },
+];
+
+function AppearanceSettings() {
+  const theme = useUi((state) => state.theme);
+  const setTheme = useUi((state) => state.setTheme);
+  return (
+    <div className="space-y-2 rounded-lg border border-hairline bg-canvas px-3 py-2.5">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <span className="text-[0.84375rem] font-medium text-ink-primary">Theme</span>
+        <Segmented label="Theme" options={THEME_OPTIONS} value={theme} onChange={setTheme} />
+      </div>
+      <p className="text-[0.75rem] leading-snug text-ink-muted">
+        Pure black or pure white canvas, following your system theme by default.
+      </p>
     </div>
   );
 }
@@ -1747,10 +1816,10 @@ function DesktopSettings() {
             {busy === "switch" ? "Switching…" : "Switch to tray app"}
           </Button>
         </div>
-      ) : (
+      ) : !state.ownsServer ? (
         <div
           data-desktop-status-summary
-          {...(!state.ownsServer ? { "data-desktop-external": "" } : {})}
+          data-desktop-external=""
           className="rounded-lg border border-hairline bg-canvas px-3 py-2.5"
         >
           <p className="text-[0.84375rem] font-medium text-ink-primary">{summary.title}</p>
@@ -1758,13 +1827,13 @@ function DesktopSettings() {
             {summary.detail}
           </p>
         </div>
-      )}
+      ) : null}
 
-      <ul className="space-y-1">
+      <ul className="divide-y divide-hairline rounded-lg border border-hairline bg-canvas">
         <li>
           <label
             htmlFor="prefs-desktop-tray-switch"
-            className="flex min-h-[44px] cursor-pointer items-center gap-2.5 rounded-md px-1.5 py-1.5 hover:bg-surface-elevated"
+            className="flex min-h-[44px] cursor-pointer items-center gap-2.5 px-3 py-2 hover:bg-surface-elevated"
           >
             <ToggleSwitch
               id="prefs-desktop-tray-switch"
@@ -1784,9 +1853,11 @@ function DesktopSettings() {
                 Keep running in tray
               </span>
               <span id="prefs-desktop-tray-desc" className="block text-[0.75rem] text-ink-muted">
-                {state.ownsServer
-                  ? "Hide to tray on window close."
-                  : "Applies once this app owns the server."}
+                {!state.ownsServer
+                  ? "Applies once this app owns the server."
+                  : state.keepInTray
+                    ? "Close hides to tray. Quit from the tray menu to stop."
+                    : "Closing stops the app and server. Turn on to hide to tray instead."}
               </span>
             </span>
           </label>
@@ -1794,7 +1865,7 @@ function DesktopSettings() {
         <li>
           <label
             htmlFor="prefs-desktop-login-switch"
-            className={`flex min-h-[44px] items-center gap-2.5 rounded-md px-1.5 py-1.5 hover:bg-surface-elevated ${
+            className={`flex min-h-[44px] items-center gap-2.5 px-3 py-2 hover:bg-surface-elevated ${
               blockedByStandalone ? "cursor-not-allowed opacity-60" : "cursor-pointer"
             }`}
           >
@@ -1823,14 +1894,31 @@ function DesktopSettings() {
             </span>
           </label>
         </li>
+        <DesktopUpdates />
+        <li className="flex flex-wrap items-center justify-between gap-2 px-3 py-2.5">
+          <div className="min-w-0 flex-1 leading-snug">
+            <span className="block text-[0.8125rem] font-medium text-ink-primary">Web UI</span>
+            <span className="block text-[0.75rem] text-ink-muted">
+              Open the same local server in your default browser.
+            </span>
+          </div>
+          <Button
+            onClick={() => {
+              void desktop
+                ?.openInBrowser()
+                .catch((cause: unknown) => reportError("open-browser", cause));
+            }}
+          >
+            <ExternalLink size={14} aria-hidden />
+            Open in browser
+          </Button>
+        </li>
       </ul>
       {error ? (
         <p role="alert" data-desktop-error="" className="text-[0.78125rem] text-ink-primary">
           {error}
         </p>
       ) : null}
-      <DesktopUpdates />
-      {openInBrowser}
     </>
   );
 }
@@ -1912,6 +2000,7 @@ const NAV_ITEMS: readonly { id: NavSectionId; label: string; desktopOnly?: boole
   { id: "chat", label: "Chat" },
   { id: "looks", label: "Folders" },
   { id: "workspaces", label: "Projects" },
+  { id: "appearance", label: "Appearance" },
   { id: "desktop", label: "Desktop", desktopOnly: true },
   { id: "checks", label: "Checks" },
   { id: "agent", label: "CLI & agents" },
@@ -1929,103 +2018,41 @@ export function Preferences({ index }: { index: AtlasIndex }) {
   const view = config.data;
   const [backupPath, setBackupPath] = useState<string | null>(null);
   const [activeSection, setActiveSection] = useState<NavSectionId>(() => navSectionFor(section));
+  const [healthHidden, setHealthHidden] = useState(false);
   const openKey = `${open}:${section ?? ""}`;
   const [prevOpenKey, setPrevOpenKey] = useState(openKey);
   if (openKey !== prevOpenKey) {
     setPrevOpenKey(openKey);
-    if (open) setActiveSection(navSectionFor(section));
+    if (open) {
+      setActiveSection(navSectionFor(section));
+      setHealthHidden(false);
+    }
   }
   const viewportRef = useRef<HTMLDivElement | null>(null);
-  const navRef = useRef<HTMLElement | null>(null);
-  const pinnedSection = useRef<NavSectionId | null>(null);
-  const pinnedTargetId = useRef<string | null>(null);
+  const healthCardRef = useRef<HTMLDivElement | null>(null);
   const visibleNav = NAV_ITEMS.filter((item) => !item.desktopOnly || desktop !== null);
 
-  const setPin = useCallback((id: NavSectionId | null, targetId: string | null) => {
-    pinnedSection.current = id;
-    pinnedTargetId.current = targetId;
-    if (viewportRef.current) {
-      viewportRef.current.style.overflowAnchor = id === null ? "" : "none";
-    }
-  }, []);
-
-  // Re-align a pinned section when async queries above it (Chat CLIs, Desktop state) grow the page;
-  // any user interaction inside the scroll root releases the pin immediately so scrolling or
-  // expanding a disclosure never jumps back.
-  const attachViewport = useCallback(
-    (node: HTMLDivElement | null) => {
-      viewportRef.current = node;
-      if (!node) return undefined;
-      node.style.overflowAnchor = pinnedSection.current === null ? "" : "none";
-      const content = node.firstElementChild;
-      const root = node.parentElement ?? node;
-      const releasePin = () => {
-        if (pinnedSection.current !== null) setPin(null, null);
-      };
-      root.addEventListener("wheel", releasePin, { passive: true });
-      root.addEventListener("pointerdown", releasePin, { passive: true });
-      root.addEventListener("touchstart", releasePin, { passive: true });
-      node.addEventListener("keydown", releasePin, { passive: true });
-      const observer =
-        content instanceof HTMLElement
-          ? new ResizeObserver(() => {
-              const targetId = pinnedTargetId.current;
-              if (pinnedSection.current === null || targetId === null) return;
-              const target = document.getElementById(targetId);
-              scrollInsideViewport(node, target, false);
-            })
-          : null;
-      if (observer && content instanceof HTMLElement) observer.observe(content);
-      return () => {
-        observer?.disconnect();
-        root.removeEventListener("wheel", releasePin);
-        root.removeEventListener("pointerdown", releasePin);
-        root.removeEventListener("touchstart", releasePin);
-        node.removeEventListener("keydown", releasePin);
-      };
-    },
-    [setPin],
-  );
-
-  const revealNavItem = (id: NavSectionId) => {
-    navRef.current
-      ?.querySelector<HTMLElement>(`[data-prefs-nav="${id}"]`)
-      ?.scrollIntoView({ block: "nearest", inline: "nearest" });
+  const selectTab = (id: NavSectionId) => {
+    setActiveSection(id);
+    setHealthHidden(false);
+    if (viewportRef.current) viewportRef.current.scrollTop = 0;
   };
 
-  const jumpTo = (id: NavSectionId) => {
-    setPin(id, `prefs-${id}`);
-    setActiveSection(id);
-    revealNavItem(id);
-    const target = document.getElementById(`prefs-${id}`);
-    scrollInsideViewport(viewportRef.current, target, true);
-    target?.focus({ preventScroll: true });
+  const syncHealthStrip = () => {
+    const viewport = viewportRef.current;
+    const card = healthCardRef.current;
+    if (!viewport || !card) {
+      if (healthHidden) setHealthHidden(false);
+      return;
+    }
+    const past = card.getBoundingClientRect().bottom <= viewport.getBoundingClientRect().top + 1;
+    if (past !== healthHidden) setHealthHidden(past);
   };
 
   const reviewConfigHealth = () => {
-    setPin(null, null);
     const target = document.getElementById("prefs-config-health");
     scrollInsideViewport(viewportRef.current, target, true);
     target?.focus({ preventScroll: true });
-  };
-
-  const syncActiveOnScroll = () => {
-    const viewport = viewportRef.current;
-    if (!viewport || pinnedSection.current !== null) return;
-    const atBottom = viewport.scrollTop + viewport.clientHeight >= viewport.scrollHeight - 4;
-    let current: NavSectionId = visibleNav[0]?.id ?? "chat";
-    if (atBottom && visibleNav.length > 0) {
-      current = visibleNav[visibleNav.length - 1]!.id;
-    } else {
-      const viewportTop = viewport.getBoundingClientRect().top;
-      for (const item of visibleNav) {
-        const el = document.getElementById(`prefs-${item.id}`);
-        if (el && el.getBoundingClientRect().top - viewportTop <= 64) {
-          current = item.id;
-        }
-      }
-    }
-    if (current !== activeSection) setActiveSection(current);
   };
 
   return (
@@ -2041,11 +2068,12 @@ export function Preferences({ index }: { index: AtlasIndex }) {
           aria-labelledby="prefs-title"
           data-preferences
           initialFocus={() => {
-            const initial = navSectionFor(section);
             const target = landing(section);
-            setPin(section ? initial : null, section ? (target?.id ?? `prefs-${initial}`) : null);
-            scrollInsideViewport(viewportRef.current, target, false);
-            revealNavItem(initial);
+            if (section === "looked") {
+              scrollInsideViewport(viewportRef.current, target, false);
+            } else if (viewportRef.current) {
+              viewportRef.current.scrollTop = 0;
+            }
             return target;
           }}
           finalFocus={() =>
@@ -2054,104 +2082,140 @@ export function Preferences({ index }: { index: AtlasIndex }) {
             document.querySelector<HTMLElement>('[aria-label^="Theme:"]') ??
             false
           }
-          className="overlay-popup fixed z-50 flex flex-col overflow-clip border border-edge bg-surface shadow-dialog outline-none max-md:inset-x-0 max-md:bottom-0 max-md:h-[min(92dvh,calc(100dvh-var(--desktop-titlebar-height,0px)-8px))] max-md:rounded-t-xl md:top-[max(calc(var(--desktop-titlebar-height,0px)+8px),min(8dvh,64px))] md:left-1/2 md:max-h-[min(84dvh,calc(100dvh-var(--desktop-titlebar-height,0px)-24px))] md:w-[min(38rem,calc(100vw-32px))] md:-translate-x-1/2 md:rounded-xl"
+          className="overlay-popup fixed z-50 flex flex-col overflow-clip border border-edge bg-surface shadow-dialog outline-none max-md:inset-x-0 max-md:bottom-0 max-md:h-[min(92dvh,calc(100dvh-var(--desktop-titlebar-height,0px)-8px))] max-md:rounded-t-xl md:top-[max(calc(var(--desktop-titlebar-height,0px)+8px),min(8dvh,64px))] md:left-1/2 md:h-[min(34rem,84dvh,calc(100dvh-var(--desktop-titlebar-height,0px)-24px))] md:w-[min(38rem,calc(100vw-32px))] md:-translate-x-1/2 md:rounded-xl"
         >
-          <div className="shrink-0 border-b border-hairline bg-surface">
-            <header className="flex items-center gap-2 px-5 pt-3 pb-1">
-              <Dialog.Title
-                id="prefs-title"
-                tabIndex={-1}
-                className="mr-auto font-display text-[1rem] font-semibold text-ink-primary outline-none"
+          <Tabs.Root
+            value={activeSection}
+            onValueChange={(value) => selectTab(value as NavSectionId)}
+            className="flex min-h-0 flex-1 flex-col"
+          >
+            <div className="shrink-0 border-b border-hairline bg-surface">
+              <header className="flex items-center gap-2 px-5 pt-3 pb-1">
+                <Dialog.Title
+                  id="prefs-title"
+                  tabIndex={-1}
+                  className="mr-auto font-display text-[1rem] font-semibold text-ink-primary outline-none"
+                >
+                  Preferences
+                </Dialog.Title>
+                <Dialog.Close
+                  aria-label="Close preferences"
+                  className="pressable inline-flex size-[min(2rem,40px)] items-center justify-center rounded-md text-ink-secondary hover:bg-surface-elevated hover:text-ink-primary touch:size-[44px]"
+                >
+                  <X size={15} aria-hidden />
+                </Dialog.Close>
+              </header>
+              <Tabs.List
+                aria-label="Preferences sections"
+                ref={trackHorizontalOverflow}
+                className="scroll-fade-mask-x scroll-none relative flex flex-nowrap gap-1 overflow-x-auto overflow-y-hidden px-3.5"
               >
-                Preferences
-              </Dialog.Title>
-              <Dialog.Close
-                aria-label="Close preferences"
-                className="pressable inline-flex size-[min(2rem,40px)] items-center justify-center rounded-md text-ink-secondary hover:bg-surface-elevated hover:text-ink-primary touch:size-[44px]"
-              >
-                <X size={15} aria-hidden />
-              </Dialog.Close>
-            </header>
-            <nav
-              ref={navRef}
-              aria-label="Preferences sections"
-              className="flex flex-nowrap gap-3 overflow-x-auto px-3.5"
-            >
-              {visibleNav.map((item) => {
-                const current = activeSection === item.id;
-                return (
-                  <button
+                {visibleNav.map((item) => (
+                  <Tabs.Tab
                     key={item.id}
-                    type="button"
+                    value={item.id}
                     data-prefs-nav={item.id}
-                    aria-current={current ? "true" : undefined}
-                    className={`pressable relative shrink-0 rounded-sm px-1.5 py-2 text-[0.8125rem] whitespace-nowrap transition-colors focus-visible:-outline-offset-2 touch:min-h-[44px] ${
-                      current
-                        ? "font-semibold text-ink-primary after:absolute after:inset-x-1.5 after:bottom-0 after:h-[2px] after:rounded-full after:bg-ink-primary"
-                        : "font-medium text-ink-muted hover:text-ink-primary"
-                    }`}
-                    onClick={() => jumpTo(item.id)}
+                    className="pressable relative inline-flex shrink-0 items-center justify-center rounded-sm px-2 py-2 text-[0.8125rem] font-medium whitespace-nowrap text-ink-muted transition-colors hover:text-ink-primary focus-visible:-outline-offset-2 touch:min-h-[44px] touch:min-w-[44px] data-[active]:font-semibold data-[active]:text-ink-primary"
                   >
                     {item.label}
-                  </button>
-                );
-              })}
-            </nav>
-          </div>
-          <ConfigHealthStrip view={view} onReview={reviewConfigHealth} />
-          <ScrollBox
-            fadeBg="surface"
-            className="min-h-0 flex-1"
-            viewportRef={attachViewport}
-            viewportTabIndex={-1}
-            contentClassName="pb-12"
-            viewportRender={<div onScroll={syncActiveOnScroll} />}
-          >
-            <ConfigHealthCard
-              view={view}
-              backupPath={backupPath}
-              onResetComplete={(damagedCopy) =>
-                setBackupPath(damagedCopy ?? "the Skill Atlas data folder")
-              }
-              onDismissBackup={() => setBackupPath(null)}
-            />
-            <Section id="chat" title="In-app Chat" subtitle="Agent CLI used inside Skill Atlas.">
-              <ChatAgent view={view} />
-            </Section>
-            <Section
-              id="looks"
-              title="Skill folders"
-              subtitle="Scanned automatically, plus folders you add."
+                  </Tabs.Tab>
+                ))}
+                <Tabs.Indicator className="absolute bottom-0 left-0 h-[2px] w-(--active-tab-width) translate-x-(--active-tab-left) rounded-full bg-ink-primary transition-[translate,width] duration-(--dur-mid) ease-out-soft" />
+              </Tabs.List>
+            </div>
+            <ConfigHealthStrip view={view} visible={healthHidden} onReview={reviewConfigHealth} />
+            <ScrollBox
+              fadeBg="surface"
+              className="min-h-0 flex-1"
+              viewportRef={viewportRef}
+              viewportTabIndex={-1}
+              contentClassName="pb-6"
+              viewportRender={<div onScroll={syncHealthStrip} />}
             >
-              <Looks index={index} view={view} initiallyLookedOpen={section === "looked"} />
-            </Section>
-            <Section
-              id="workspaces"
-              title="Projects"
-              subtitle="Layer a project's skills and rules onto the map."
-            >
-              <Workspaces index={index} view={view} />
-            </Section>
-            {desktop ? (
-              <Section id="desktop" title="Desktop & tray" subtitle="Close and login behavior.">
-                <DesktopSettings />
-              </Section>
-            ) : null}
-            <Section
-              id="checks"
-              title="Optional checks"
-              subtitle="Optional audit hints; errors stay on."
-            >
-              <Checks index={index} view={view} initiallyOpen={section === "checks"} />
-            </Section>
-            <Section
-              id="agent"
-              title="CLI & external agents"
-              subtitle="Optional. Let your terminal or an external agent inspect or tune Skill Atlas."
-            >
-              <ConnectAgents view={view} />
-            </Section>
-          </ScrollBox>
+              <ConfigHealthCard
+                view={view}
+                cardRef={healthCardRef}
+                backupPath={backupPath}
+                onResetComplete={(damagedCopy) =>
+                  setBackupPath(damagedCopy ?? "the Skill Atlas data folder")
+                }
+                onDismissBackup={() => setBackupPath(null)}
+              />
+              <Tabs.Panel value="chat" keepMounted className="outline-none data-[hidden]:hidden">
+                <Section
+                  id="chat"
+                  title="In-app Chat"
+                  subtitle="Agent CLI used inside Skill Atlas."
+                >
+                  <ChatAgent view={view} />
+                </Section>
+              </Tabs.Panel>
+              <Tabs.Panel value="looks" keepMounted className="outline-none data-[hidden]:hidden">
+                <Section
+                  id="looks"
+                  title="Skill folders"
+                  subtitle="Scanned automatically, plus folders you add."
+                >
+                  <Looks index={index} view={view} initiallyLookedOpen={section === "looked"} />
+                </Section>
+              </Tabs.Panel>
+              <Tabs.Panel
+                value="workspaces"
+                keepMounted
+                className="outline-none data-[hidden]:hidden"
+              >
+                <Section
+                  id="workspaces"
+                  title="Projects"
+                  subtitle="Layer a project's skills and rules onto the map."
+                >
+                  <Workspaces index={index} view={view} />
+                </Section>
+              </Tabs.Panel>
+              <Tabs.Panel
+                value="appearance"
+                keepMounted
+                className="outline-none data-[hidden]:hidden"
+              >
+                <Section
+                  id="appearance"
+                  title="Appearance"
+                  subtitle="Theme for maps, panels and Chat."
+                >
+                  <AppearanceSettings />
+                </Section>
+              </Tabs.Panel>
+              {desktop ? (
+                <Tabs.Panel
+                  value="desktop"
+                  keepMounted
+                  className="outline-none data-[hidden]:hidden"
+                >
+                  <Section id="desktop" title="Desktop & tray" subtitle="Close and login behavior.">
+                    <DesktopSettings />
+                  </Section>
+                </Tabs.Panel>
+              ) : null}
+              <Tabs.Panel value="checks" keepMounted className="outline-none data-[hidden]:hidden">
+                <Section
+                  id="checks"
+                  title="Optional checks"
+                  subtitle="Optional audit hints; errors stay on."
+                >
+                  <Checks index={index} view={view} initiallyOpen={section === "checks"} />
+                </Section>
+              </Tabs.Panel>
+              <Tabs.Panel value="agent" keepMounted className="outline-none data-[hidden]:hidden">
+                <Section
+                  id="agent"
+                  title="CLI & external agents"
+                  subtitle="Optional. Let your terminal or an external agent inspect or tune Skill Atlas."
+                >
+                  <ConnectAgents view={view} />
+                </Section>
+              </Tabs.Panel>
+            </ScrollBox>
+          </Tabs.Root>
           <UndoBar
             onAfterUndo={() => {
               document.getElementById(`prefs-${activeSection}`)?.focus({ preventScroll: true });

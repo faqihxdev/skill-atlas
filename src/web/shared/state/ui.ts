@@ -52,6 +52,7 @@ export type PreferencesSection =
   | "chat"
   | "looks"
   | "looked"
+  | "appearance"
   | "checks"
   | "desktop"
   | "agent";
