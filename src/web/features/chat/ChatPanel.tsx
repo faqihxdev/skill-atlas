@@ -666,8 +666,8 @@ function syncComposerHeight(input: HTMLTextAreaElement | null): void {
   }
   const panel = input.closest<HTMLElement>("[data-chat-panel]");
   const panelHeight = panel?.clientHeight ?? window.innerHeight;
-  const headerHeight = panel?.querySelector<HTMLElement>(":scope > header")?.offsetHeight ?? 0;
-  const composer = panel?.lastElementChild instanceof HTMLElement ? panel.lastElementChild : null;
+  const headerHeight = panel?.querySelector<HTMLElement>("header")?.offsetHeight ?? 0;
+  const composer = input.closest<HTMLElement>("[data-chat-composer]");
   const composerChrome = composer ? Math.max(0, composer.offsetHeight - input.offsetHeight) : 0;
   input.style.height = "auto";
   const rootPx = Number.parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
@@ -1267,7 +1267,7 @@ export function ChatPanel({
         </div>
       ) : null}
 
-      <div className="shrink-0 border-t border-hairline px-[12px] py-[10px]">
+      <div data-chat-composer className="shrink-0 border-t border-hairline px-[12px] py-[10px]">
         <Fold open={queuedText !== null}>
           {displayQueued ? (
             <div

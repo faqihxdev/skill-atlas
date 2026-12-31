@@ -225,7 +225,8 @@ function buildItems(
       id: node.id,
       label: node.name,
       // A skill's group is shown and searched beside it: "Coding workflow / Build".
-      hint: folder ? `${baseHint} · ${folder}` : baseHint,
+      hint: baseHint,
+      ...(folder ? { folder } : {}),
       node,
       rank: node.kind === "skill" ? 0 : 1,
       landing: "details",
@@ -240,7 +241,8 @@ function buildItems(
       push({
         id: `${node.id}/${file.path}`,
         label: file.path,
-        hint: folder ? `${node.name} · ${folder}` : node.name,
+        hint: node.name,
+        ...(folder ? { folder } : {}),
         icon: file.kind === "script" || file.kind === "agent" ? FileCode : FileText,
         rank: 3,
         landing: "details",
@@ -257,12 +259,12 @@ function buildItems(
     if (finding.dismissed) continue;
     const node = index.nodes.get(finding.nodeId);
     const folder = node ? sharedFolders.get(node.id) : undefined;
-    const nodeLabel = node ? (folder ? `${node.name} (${folder})` : node.name) : "";
     push({
       id: `finding:${finding.id}`,
       label: finding.title,
       detail: plain(finding.detail),
-      hint: `${SEVERITY_WORD[finding.severity]}, ${nodeLabel}`,
+      hint: `${SEVERITY_WORD[finding.severity]}, ${node?.name ?? ""}`,
+      ...(folder ? { folder } : {}),
       severity: finding.severity,
       // A note's file is the node itself, so only its line adds anything.
       ...(finding.file
@@ -290,7 +292,7 @@ function buildItems(
     push({
       id: "action:review-config-error",
       label: newer ? "Review newer config.json warning" : "Review configuration error",
-      detail: "Open Preferences to inspect, repair, or reset config.json",
+      detail: "Open Preferences to inspect, repair, or reset a config.json problem",
       hint: "Preferences",
       severity: newer ? "warning" : "error",
       icon: TriangleAlert,
@@ -547,7 +549,8 @@ function buildRecentItems(index: AtlasIndex, recentIds: readonly string[]): Item
     items.push({
       id: `recent:${node.id}`,
       label: node.name,
-      hint: folder ? `${baseHint} · ${folder}` : baseHint,
+      hint: baseHint,
+      ...(folder ? { folder } : {}),
       node,
       rank: node.kind === "skill" ? 0 : 1,
       landing: "details",
@@ -577,7 +580,8 @@ function buildContentItems(index: AtlasIndex, hits: SearchHit[], terms: readonly
     return {
       id: `content:${hit.nodeId}/${hit.path}`,
       label: hit.nodeName,
-      hint: folder ? `${baseHint} · ${folder}` : baseHint,
+      hint: baseHint,
+      ...(folder ? { folder } : {}),
       location: hit.nodeKind === "doc" ? `line ${hit.line}` : `${hit.path}:${hit.line}`,
       snippet: hit.snippet,
       highlights: hit.highlights,

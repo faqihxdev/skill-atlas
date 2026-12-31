@@ -50,7 +50,7 @@ function SummaryCopyButton({
         type="button"
         data-copy-summary
         aria-label={`Copy ${scope} for chat`}
-        className="pressable ml-auto inline-flex min-h-[min(1.75rem,40px)] shrink-0 items-center justify-center gap-1.5 rounded-md border border-control-edge bg-canvas px-2 text-[0.78125rem] font-medium whitespace-nowrap text-ink-secondary hover:border-ink-primary hover:bg-surface-elevated hover:text-ink-primary touch:min-h-[44px] touch:px-2.5 @max-[410px]:px-2"
+        className="pressable ml-auto inline-flex min-h-[min(1.75rem,40px)] shrink-0 items-center justify-center gap-1.5 rounded-md border border-control-edge bg-canvas px-2 text-[0.78125rem] font-medium whitespace-nowrap text-ink-secondary hover:border-ink-primary hover:bg-surface-elevated hover:text-ink-primary touch:min-h-[44px] touch:px-2 @max-[430px]:px-1.5"
         onClick={copy}
       >
         {copied ? (
@@ -58,7 +58,7 @@ function SummaryCopyButton({
         ) : (
           <Copy key="idle" size={13} className="shrink-0" aria-hidden />
         )}
-        <span className="inline-grid place-items-center @max-[410px]:hidden">
+        <span className="inline-grid place-items-center @max-[430px]:hidden">
           <span
             className={`cap-box col-start-1 row-start-1 tabular-nums transition-opacity duration-(--dur-base) ${copied ? "opacity-0" : "opacity-100"}`}
             aria-hidden={copied}
@@ -240,9 +240,9 @@ export function OverviewPanel({ index }: { index: AtlasIndex }) {
             </h2>
           </div>
           {levels.length >= 2 ? (
-            <div className="flex items-start gap-1.5 px-2.5 pt-2 pb-2.5">
+            <div className="flex items-start gap-1.5 px-2.5 pt-2 pb-2.5 @max-[430px]:gap-1 @max-[430px]:px-2">
               <div
-                className="flex min-w-0 flex-1 flex-wrap gap-1 @max-[410px]:gap-0.5"
+                className="flex min-w-0 flex-1 flex-wrap gap-1 @max-[430px]:gap-0.5"
                 role="group"
                 aria-label="Show findings of"
               >
@@ -251,7 +251,7 @@ export function OverviewPanel({ index }: { index: AtlasIndex }) {
                     key={item.id}
                     type="button"
                     aria-pressed={activeFilter === item.id}
-                    className="pressable inline-flex min-h-[min(1.75rem,40px)] items-center gap-1 rounded-md border border-transparent px-2 text-[0.8125rem] text-ink-muted hover:text-ink-primary touch:min-h-[44px] @max-[410px]:px-1.5 aria-pressed:border-control-edge aria-pressed:bg-surface-elevated aria-pressed:font-medium aria-pressed:text-ink-primary"
+                    className="pressable inline-flex min-h-[min(1.75rem,40px)] items-center gap-1 rounded-md border border-transparent px-2 text-[0.8125rem] text-ink-muted hover:text-ink-primary touch:min-h-[44px] @max-[430px]:px-1.5 aria-pressed:border-control-edge aria-pressed:bg-surface-elevated aria-pressed:font-medium aria-pressed:text-ink-primary"
                     onClick={() => setFilter(item.id)}
                   >
                     {item.id === "all" ? null : <SeverityMark severity={item.id} silent />}

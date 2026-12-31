@@ -3012,6 +3012,14 @@ const JOURNEYS: Journey[] = [
         "focus stays on dock/float toggle after floating",
       );
       check(await readStep.isVisible(), "a reply's opened steps stay open when Chat floats");
+      const floatInput = chatPanel.locator("[data-chat-input]");
+      await floatInput.fill("Line 1\nLine 2\nLine 3\nLine 4\nLine 5");
+      const floatInputBox = await floatInput.boundingBox();
+      check(
+        floatInputBox !== null && floatInputBox.height >= 64,
+        `floating Chat composer grows for a 5-line draft (got ${floatInputBox?.height ?? 0}px)`,
+      );
+      await floatInput.fill("");
       const [floatAsideBox, floatMainBox, floatChatBox] = await Promise.all([
         page.locator("aside").boundingBox(),
         page.locator("main").boundingBox(),

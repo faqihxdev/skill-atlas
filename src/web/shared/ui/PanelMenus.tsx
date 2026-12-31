@@ -95,7 +95,7 @@ export function RadioMenu<T extends string>({
                       <span className="flex min-w-0 flex-1 flex-col">
                         <span className="truncate">{option.label}</span>
                         {option.detailPath ? (
-                          <span className="flex w-[min(18rem,calc(100vw-6rem))] text-[0.75rem] text-ink-muted">
+                          <span className="flex w-[18rem] max-w-full text-[0.75rem] text-ink-muted">
                             <PathLine path={option.detail} />
                           </span>
                         ) : (
