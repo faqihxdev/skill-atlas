@@ -24,7 +24,7 @@ import { ScrollBox } from "../shared/ui/ScrollBox.tsx";
 import { ToastRegion, undoLatest } from "../shared/ui/Toasts.tsx";
 import type { AtlasIndex } from "../shared/utils/atlasIndex.ts";
 import { computeChatLayout, type ChatLayout } from "../shared/utils/chatLayout.ts";
-import { copyNodeForChat } from "../shared/utils/clipboard.ts";
+import { copyNodeForChat, copySummaryForChat } from "../shared/utils/clipboard.ts";
 import { desktop, DESKTOP_TITLEBAR_HEIGHT_PX } from "../shared/utils/desktop.ts";
 import {
   CHAT_TOGGLE,
@@ -34,6 +34,11 @@ import {
   revealBelowSticky,
 } from "../shared/utils/focus.ts";
 import { DUR_BASE, DUR_MID } from "../shared/utils/motion.ts";
+import {
+  effectiveFilter,
+  orderedSummaryFindings,
+  summaryFindings,
+} from "../shared/utils/ledger.ts";
 import { PANEL_MIN, widestPanel } from "../shared/utils/panelWidth.ts";
 import { selectedQuote } from "../shared/utils/quote.ts";
 import { EarlyTyping } from "./EarlyTyping.tsx";
@@ -444,8 +449,16 @@ function useAppShortcuts(index: AtlasIndex | null): void {
     {
       key: "c",
       run: () => {
+        if (!index) return;
         const node = target();
-        if (node && index) copyNodeForChat(index, node);
+        if (node) {
+          copyNodeForChat(index, node);
+          return;
+        }
+        const findings = summaryFindings(index.atlas);
+        const filter = effectiveFilter(findings, ui().findingFilter);
+        const shown = orderedSummaryFindings(index.nodes, findings, filter);
+        if (shown.length > 0) copySummaryForChat(index, shown, filter);
       },
     },
   ]);
