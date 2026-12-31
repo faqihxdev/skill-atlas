@@ -37,9 +37,19 @@ export const FLOWCHART_CSS = `.node .label foreignObject > div {
   white-space: normal !important;
 }
 .edgeLabel .labelBkg {
+  display: inline-block !important;
+  vertical-align: top;
+  max-width: 96px !important;
+  min-width: min-content;
+  min-width: calc-size(min-content, min(size, 150px));
+  box-sizing: border-box;
   line-height: 1.2 !important;
   padding: 0.5px 3px;
   border-radius: 4px;
+  white-space: normal !important;
+  overflow-wrap: break-word;
+  text-align: center;
+  text-wrap: balance;
 }`;
 
 /**
@@ -478,7 +488,7 @@ async function draw(code: string, light: boolean, layout: DiagramLayout): Promis
     }
     renderCount += 1;
     const { svg } = await mermaid.render(`mermaid-${renderCount}`, code);
-    const placed = name === "dagre" && flowchart ? clearClusterTitles(svg) : svg;
+    const placed = flowchart ? clearClusterTitles(svg) : svg;
     return { svg: addEdgeFlowStreaks(openArrowheads(stripSvgKeyframes(placed))), layout: name };
   };
   if (layout === "dagre") return render("dagre");
