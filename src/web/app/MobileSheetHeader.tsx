@@ -3,8 +3,8 @@ import {
   ArrowLeft,
   ChevronsDown,
   ChevronsUp,
+  Copy,
   MessageSquare,
-  MessageSquareText,
   SquarePen,
   X,
 } from "lucide-react";
@@ -17,10 +17,8 @@ import { CopyIconButton } from "../shared/ui/CopyButton.tsx";
 import { NodeIcon } from "../shared/ui/Marks.tsx";
 import { trackHorizontalOverflow } from "../shared/ui/ScrollBox.tsx";
 import type { AtlasIndex } from "../shared/utils/atlasIndex.ts";
-import { findingsPrompt } from "../shared/utils/chatPrompt.ts";
 import { copyNodeForChat } from "../shared/utils/clipboard.ts";
 import { closeDetails, focusInspector } from "../shared/utils/focus.ts";
-import { orderedSummaryFindings } from "../shared/utils/ledger.ts";
 
 const TAB_BASE =
   "pressable relative flex min-h-[44px] min-w-[44px] items-center gap-[6px] px-[4px] text-[0.84375rem] leading-tight whitespace-nowrap text-ink-muted hover:text-ink-primary data-[active]:font-medium data-[active]:text-ink-primary focus-visible:outline-offset-[-2px]";
@@ -45,7 +43,6 @@ export function MobileSheetHeader({
   const chatMinimized = useUi((state) => state.chatMinimized);
   const backEntry = useUi((state) => state.backStack.at(-1) ?? null);
   const goBack = useUi((state) => state.goBack);
-  const findingFilter = useUi((state) => state.findingFilter);
   const messages = useChatStore((state) => state.messages);
   const unreadStatus = useChatStore((state) => state.unreadStatus);
   const openComposer = useChatStore((state) => state.openComposer);
@@ -63,11 +60,7 @@ export function MobileSheetHeader({
   const showUnreadReply = !mobileChatActive && unreadStatus === "reply";
   const userTurns = messages.filter((message) => message.role === "user").length;
   const showBack = !mobileChatActive && selected !== undefined && backEntry !== null;
-  const shownFindings =
-    !mobileChatActive && selected === undefined
-      ? orderedSummaryFindings(index.nodes, index.atlas.findings, findingFilter)
-      : [];
-  const showCopy = !mobileChatActive && (selected !== undefined || shownFindings.length > 0);
+  const showCopy = !mobileChatActive && selected !== undefined;
   const showClose = !mobileChatActive && selected !== undefined;
 
   const markPointer = () => {
@@ -191,17 +184,15 @@ export function MobileSheetHeader({
             <SquarePen size={14} aria-hidden />
           </IconButton>
         ) : null}
-        {showCopy ? (
+        {showCopy && selected ? (
           <CopyIconButton
-            key={selected ? selected.id : "summary"}
+            key={selected.id}
             label="Copy for chat"
             doneLabel="Copied for chat"
             side="bottom"
-            icon={<MessageSquareText size={14} aria-hidden />}
-            getText={() => (selected ? "" : findingsPrompt(index, shownFindings))}
-            {...(selected
-              ? { runCopy: (onCopied) => copyNodeForChat(index, selected, onCopied) }
-              : {})}
+            icon={<Copy size={14} aria-hidden />}
+            getText={() => ""}
+            runCopy={(onCopied) => copyNodeForChat(index, selected, onCopied)}
           />
         ) : null}
         {showClose ? (

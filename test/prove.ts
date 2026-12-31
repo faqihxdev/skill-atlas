@@ -3909,7 +3909,11 @@ const JOURNEYS: Journey[] = [
       );
 
       // One item's findings can be copied on their own.
-      const copied = await copyWith(app, page.locator("aside"), "Copy delta for chat");
+      const copied = await copyWith(
+        app,
+        page.locator("aside"),
+        "Copy delta for chat (2\u00a0findings)",
+      );
       check(
         copied.includes("scripts/unused.py") && !copied.includes("references/missing.md"),
         "copying an item copies only its findings",
@@ -4017,7 +4021,11 @@ const JOURNEYS: Journey[] = [
           "Skills (4), 1 error, 6 warnings, 1 note, 3 dismissed",
         "a lane counts its dismissed findings apart",
       );
-      const openCopy = await copyWith(app, page.locator("aside"), "Copy alpha for chat");
+      const openCopy = await copyWith(
+        app,
+        page.locator("aside"),
+        "Copy alpha for chat (3\u00a0findings)",
+      );
       check(!openCopy.includes("references/orphan.md"), "dismissed findings stay out of the copy");
       for (const theme of ["light", "dark"] as const) {
         await setTheme(page, theme);
@@ -4040,14 +4048,18 @@ const JOURNEYS: Journey[] = [
       await page.getByRole("switch").waitFor({ state: "detached" });
       await focusOn(gammaLast, "focus stays on the row brought back");
 
-      // On a phone the sheet's title bar has the title and copy, and every control is 44 px.
+      // On a phone the scoped Copy button sits in the summary filter bar, not the sheet header, and every control is 44 px.
       await page.setViewportSize({ width: 390, height: 844 });
       const aside = page.locator("aside");
       await aside.locator("[data-ledger-lane]").first().waitFor();
+      const summaryCopy = page.locator("[data-copy-summary]");
       check(
-        (await page.getByRole("button", { name: "Copy for chat", exact: true }).count()) === 1,
-        "one Copy for chat on a phone",
+        (await summaryCopy.count()) === 1 &&
+          (await page.getByRole("button", { name: "Copy for chat", exact: true }).count()) === 0,
+        "one scoped summary Copy button on a phone, none in the sheet header",
       );
+      const copyBox = await summaryCopy.boundingBox();
+      check((copyBox?.height ?? 0) >= 44, `summary Copy is 44 px on a phone (${copyBox?.height})`);
       await dismiss(orphan).scrollIntoViewIfNeeded();
       await dismiss(orphan).click();
       const phoneSwitch = page.getByRole("switch", { name: "Show dismissed (1)" });
@@ -4212,7 +4224,9 @@ const JOURNEYS: Journey[] = [
         check((await item.getAttribute("aria-label")) === name, `${id} is named ${name}`);
         check(
           (await page
-            .getByRole("button", { name: `Copy ${name} for chat`, exact: true })
+            .getByRole("button", {
+              name: new RegExp(`^Copy ${name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")} for chat \\(`),
+            })
             .count()) === 1,
           `one copy button for ${name}`,
         );
