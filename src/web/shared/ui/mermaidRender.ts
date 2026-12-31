@@ -38,6 +38,7 @@ export const FLOWCHART_CSS = `.node .label foreignObject > div {
 }
 .edgeLabel .labelBkg {
   display: inline-block !important;
+  vertical-align: top;
   max-width: 96px !important;
   min-width: min-content;
   min-width: calc-size(min-content, min(size, 150px));

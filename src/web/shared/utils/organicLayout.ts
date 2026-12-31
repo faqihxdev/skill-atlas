@@ -1496,7 +1496,7 @@ function settleGroups(roots: readonly TreeNode[], edges: readonly OrganicEdgeInp
     };
   };
   let best = judge();
-  let tries = Math.max(6, Math.min(GROUP_TRIES, Math.floor(1200 / Math.max(1, edges.length))));
+  let tries = Math.max(6, Math.min(GROUP_TRIES, Math.floor(2500 / Math.max(1, edges.length))));
   const attempt = (nodes: readonly TreeNode[], move: () => void) => {
     if (best.wrong === 0 || tries <= 0) return;
     tries -= 1;
