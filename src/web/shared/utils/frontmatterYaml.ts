@@ -32,7 +32,7 @@ function isSafeFieldValue(value: unknown, ancestors: Set<object>, depth: number)
 export function frontmatterFields(frontmatter: string): FrontmatterFields | null {
   const inner = frontmatter.split(/\r?\n/).slice(1, -1).join("\n");
   try {
-    const doc = parseDocument(inner);
+    const doc = parseDocument(inner, { logLevel: "error" });
     if (doc.errors.length > 0) return null;
     const value: unknown = doc.toJS();
     if (value === null || value === undefined) return [];

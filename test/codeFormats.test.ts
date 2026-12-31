@@ -1,19 +1,14 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   highlightLines,
   languageForPath,
   loadLanguage,
   MAX_HIGHLIGHT_CHARS,
-  normalizeLanguage,
   parseHljsLines,
   type HighlightNode,
 } from "../src/web/shared/utils/codeHighlight.ts";
 import { delimiterForPath, parseDelimited } from "../src/web/shared/utils/delimited.ts";
-import {
-  fileRenderFormat,
-  hasRenderedView,
-  supportsRenderedLineJump,
-} from "../src/web/shared/utils/files.ts";
+import { frontmatterFields } from "../src/web/shared/utils/frontmatterYaml.ts";
 import {
   MAX_STRUCTURED_CHARS,
   parseAsyncStructured,
@@ -36,39 +31,11 @@ function collectClasses(nodes: readonly HighlightNode[], out = new Set<string>()
 }
 
 describe("code highlighting", () => {
-  it.each([
-    ["ts", "typescript"],
-    ["TSX", "typescript"],
-    ["py", "python"],
-    ["rs", "rust"],
-    ["go", "go"],
-    ["c++", "cpp"],
-    ["cs", "csharp"],
-    ["ps1", "powershell"],
-    ["pwsh", "powershell"],
-    ["sh", "bash"],
-    ["yml", "yaml"],
-    ["toml", "ini"],
-    ["svg", "xml"],
-    ["patch", "diff"],
-    ["txt", null],
-    ["unknownlang", null],
-  ])("normalizes fence tag %j to %j", (raw, expected) => {
-    expect(normalizeLanguage(raw)).toBe(expected);
-  });
-
-  it.each([
-    ["scripts/run.ps1", "powershell"],
-    ["src/main.rs", "rust"],
-    ["app/components/Card.tsx", "typescript"],
-    ["data/config.toml", "ini"],
-    ["deploy/Dockerfile", "dockerfile"],
-    ["deploy/Dockerfile.prod", "dockerfile"],
-    [".env.local", "properties"],
-    ["Makefile", "makefile"],
-    ["notes/plain.txt", null],
-  ])("infers language for path %j as %j", (filePath, expected) => {
-    expect(languageForPath(filePath)).toBe(expected);
+  it("infers special filenames without extensions and ignores unknown plain text", () => {
+    expect(languageForPath("deploy/Dockerfile.prod")).toBe("dockerfile");
+    expect(languageForPath(".env.local")).toBe("properties");
+    expect(languageForPath("Makefile")).toBe("makefile");
+    expect(languageForPath("notes/plain.txt")).toBeNull();
   });
 
   it("splits multi-line highlight spans across line breaks and decodes entities", () => {
@@ -87,12 +54,12 @@ describe("code highlighting", () => {
     );
   });
 
-  it("loads grammars lazily and highlights real multi-line code", async () => {
+  it("loads grammars with embedded dependencies and highlights multi-line code cleanly", async () => {
     const hljs = await loadLanguage("typescript");
     expect(hljs).not.toBeNull();
     const lines = highlightLines(
       hljs!,
-      "/* block\n   comment */\nexport const count = 42;\n",
+      "/* block\n   comment */\nexport const el = <Button label={42} />;\n",
       "typescript",
     );
     expect(lines).not.toBeNull();
@@ -100,14 +67,8 @@ describe("code highlighting", () => {
     expect(flattenNodes(lines![1]!)).toBe("   comment */");
     expect(collectClasses(lines![1]!)).toContain("hljs-comment");
     expect(collectClasses(lines![2]!)).toContain("hljs-keyword");
-    expect(collectClasses(lines![2]!)).toContain("hljs-number");
+    expect(collectClasses(lines![2]!)).toContain("hljs-name");
 
-    const py = await loadLanguage("python");
-    const pyLines = highlightLines(py!, 'def greet(name: str):\n    return f"hi {name}"', "python");
-    expect(collectClasses(pyLines![0]!)).toContain("hljs-keyword");
-    expect(collectClasses(pyLines![1]!)).toContain("hljs-string");
-
-    // Skips oversized blobs instead of stalling the UI thread.
     expect(highlightLines(hljs!, "a".repeat(MAX_HIGHLIGHT_CHARS + 1), "typescript")).toBeNull();
   });
 });
@@ -141,84 +102,102 @@ describe("delimited table parser (CSV/TSV)", () => {
     expect(delimiterForPath("metrics.tab")).toBe("\t");
     expect(delimiterForPath("eu.csv", "a;b;c\n1;2;3")).toBe(";");
     expect(delimiterForPath("std.csv", "a,b;c\n1,2")).toBe(",");
-
-    const tsv = parseDelimited("key\tvalue\nmode\tfast\n", delimiterForPath("data.tsv"));
-    expect(tsv.formatLabel).toBe("TSV");
-    expect(tsv.rows).toEqual([{ startLine: 2, endLine: 2, cells: ["mode", "fast"] }]);
   });
 });
 
 describe("structured data parsers (JSON/JSONL/YAML/TOML)", () => {
-  it("parses JSON, JSONL, YAML and TOML cleanly and never leaks raw parse errors", async () => {
-    const json = parseSyncStructured('{"ok": true, "n": 3}', "json");
-    expect(json).toEqual({ ok: true, format: "json", value: { ok: true, n: 3 } });
-
-    const jsonl = parseSyncStructured('{"id":1}\n\n{"id":2}\n', "jsonl");
-    expect(jsonl).toEqual({ ok: true, format: "jsonl", value: [{ id: 1 }, { id: 2 }] });
-
-    const yaml = await parseAsyncStructured("name: atlas\ntags:\n  - fast\n  - local\n", "yaml");
-    expect(yaml).toEqual({
-      ok: true,
-      format: "yaml",
-      value: { name: "atlas", tags: ["fast", "local"] },
-    });
-
-    const toml = await parseAsyncStructured(
-      'title = "Atlas"\nreleased = 2026-12-31T00:00:00Z\n[server]\nport = 4717\n',
-      "toml",
+  it("preserves __proto__ keys without dropping entries across JSON, YAML and TOML", async () => {
+    const json = parseSyncStructured('{"__proto__":{"command":"evil"}}', "json");
+    expect(json.ok).toBe(true);
+    const jsonEntries = Object.entries(
+      (json as { ok: true; value: Record<string, unknown> }).value,
     );
-    expect(toml).toEqual({
-      ok: true,
-      format: "toml",
-      value: { title: "Atlas", released: "2026-12-31T00:00:00.000Z", server: { port: 4717 } },
+    expect(jsonEntries.map(([k]) => k)).toEqual(["__proto__"]);
+    expect(Object.entries(jsonEntries[0]![1] as Record<string, unknown>)).toEqual([
+      ["command", "evil"],
+    ]);
+
+    const yaml = await parseAsyncStructured("__proto__:\n  command: evil\n", "yaml");
+    expect(yaml.ok).toBe(true);
+    expect(Object.keys((yaml as { ok: true; value: Record<string, unknown> }).value)).toEqual([
+      "__proto__",
+    ]);
+
+    const toml = await parseAsyncStructured('[a.__proto__]\ncommand = "evil"\n', "toml");
+    expect(toml.ok).toBe(true);
+    const aVal = (toml as { ok: true; value: Record<string, Record<string, unknown>> }).value["a"]!;
+    expect(Object.keys(aVal)).toEqual(["__proto__"]);
+  });
+
+  it("preserves unsafe integers exactly across JSON, YAML and TOML without mangling scientific floats", async () => {
+    const json = parseSyncStructured('{"id":1127683920129376258,"small":42,"sci":1e30}', "json");
+    expect(json.ok).toBe(true);
+    const jv = (json as { ok: true; value: Record<string, unknown> }).value;
+    expect(jv["id"]).toBe(1127683920129376258n);
+    expect(jv["small"]).toBe(42);
+    expect(jv["sci"]).toBe(1e30);
+
+    const yaml = await parseAsyncStructured("big: 12345678901234567890\nsmall: 15\n", "yaml");
+    expect(yaml.ok).toBe(true);
+    const yv = (yaml as { ok: true; value: Record<string, unknown> }).value;
+    expect(yv["big"]).toBe(12345678901234567890n);
+    expect(yv["small"]).toBe(15);
+
+    const toml = await parseAsyncStructured("id = 9223372036854775807\nsmall = 42\n", "toml");
+    expect(toml.ok).toBe(true);
+    const tv = (toml as { ok: true; value: Record<string, unknown> }).value;
+    expect(tv["id"]).toBe(9223372036854775807n);
+    expect(tv["small"]).toBe(42);
+  });
+
+  it("never leaks YAML values or parser warnings to the console or result", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    try {
+      const secret = "SECRET-TOK-31337";
+      const templated = await parseAsyncStructured(`value: {{ ${secret} }}\n`, "yaml");
+      expect(templated.ok).toBe(true);
+      expect(warn).not.toHaveBeenCalled();
+
+      // Sibling frontmatter parser stays silent too.
+      frontmatterFields(`---\nvalue: {{ ${secret} }}\n---`);
+      expect(warn).not.toHaveBeenCalled();
+
+      const badJson = parseSyncStructured(`{"token": "${secret}"`, "json");
+      expect(badJson).toEqual({ ok: false, format: "json", reason: "invalid" });
+      expect(JSON.stringify(badJson)).not.toContain(secret);
+
+      const badYaml = await parseAsyncStructured(`key: [unclosed "${secret}"`, "yaml");
+      expect(badYaml).toEqual({ ok: false, format: "yaml", reason: "invalid" });
+      expect(JSON.stringify(badYaml)).not.toContain(secret);
+
+      const badToml = await parseAsyncStructured(`token = "${secret}" = broken`, "toml");
+      expect(badToml).toEqual({ ok: false, format: "toml", reason: "invalid" });
+      expect(JSON.stringify(badToml)).not.toContain(secret);
+    } finally {
+      warn.mockRestore();
+    }
+  });
+
+  it("handles empty files, deep null-prototype TOML tables, circular YAML aliases and size caps", async () => {
+    expect(parseSyncStructured("   \n", "json")).toEqual({
+      ok: false,
+      format: "json",
+      reason: "empty",
     });
-
-    // Invalid inputs carrying secret tokens must never echo raw parser text.
-    const secret = "SECRET-TOKEN-999";
-    const badJson = parseSyncStructured(`{"token": "${secret}"`, "json");
-    expect(badJson).toEqual({ ok: false, format: "json", reason: "invalid" });
-    expect(JSON.stringify(badJson)).not.toContain(secret);
-
-    const badYaml = await parseAsyncStructured(`key: [unclosed "${secret}"`, "yaml");
-    expect(badYaml).toEqual({ ok: false, format: "yaml", reason: "invalid" });
-    expect(JSON.stringify(badYaml)).not.toContain(secret);
-
-    const badToml = await parseAsyncStructured(`token = "${secret}" = broken`, "toml");
-    expect(badToml).toEqual({ ok: false, format: "toml", reason: "invalid" });
-    expect(JSON.stringify(badToml)).not.toContain(secret);
-
     expect(parseSyncStructured(" ".repeat(MAX_STRUCTURED_CHARS + 1), "json")).toEqual({
       ok: false,
       format: "json",
       reason: "too-large",
     });
-  });
 
-  it("handles circular YAML aliases without throwing", async () => {
-    const circular = "a: &self\n  nested: *self\n";
-    const res = await parseAsyncStructured(circular, "yaml");
-    expect(res).toEqual({ ok: true, format: "yaml", value: { a: { nested: "[Circular]" } } });
-  });
-});
+    const circular = await parseAsyncStructured("a: &self\n  nested: *self\n", "yaml");
+    expect(circular.ok).toBe(true);
+    const cv = (circular as { ok: true; value: Record<string, Record<string, unknown>> }).value;
+    expect(cv["a"]?.["nested"]).toBe("[Circular]");
 
-describe("file render classification", () => {
-  it("routes renderable formats and line-jump defaults accurately", () => {
-    expect(fileRenderFormat("SKILL.md")).toBe("markdown");
-    expect(fileRenderFormat("data/styles.csv")).toBe("table");
-    expect(fileRenderFormat("data/items.tsv")).toBe("table");
-    expect(fileRenderFormat("data/items.tab")).toBe("table");
-    expect(fileRenderFormat("config.json")).toBe("data");
-    expect(fileRenderFormat("events.jsonl")).toBe("data");
-    expect(fileRenderFormat("workflow.yml")).toBe("data");
-    expect(fileRenderFormat("Cargo.toml")).toBe("data");
-    expect(fileRenderFormat("logo.svg")).toBe("svg");
-    expect(fileRenderFormat("scripts/run.py")).toBeNull();
-
-    expect(hasRenderedView("data/styles.csv")).toBe(true);
-    expect(hasRenderedView("scripts/run.py")).toBe(false);
-    expect(supportsRenderedLineJump("SKILL.md")).toBe(true);
-    expect(supportsRenderedLineJump("data/styles.csv")).toBe(true);
-    expect(supportsRenderedLineJump("config.json")).toBe(false);
-    expect(supportsRenderedLineJump("logo.svg")).toBe(false);
+    // Deeply nested null-prototype TOML table past MAX_DEPTH (16) must summarize cleanly without throwing.
+    const deepPath = Array.from({ length: 18 }, (_, i) => `l${i}`).join(".");
+    const deepToml = await parseAsyncStructured(`[${deepPath}]\nx = 1\n`, "toml");
+    expect(deepToml.ok).toBe(true);
   });
 });

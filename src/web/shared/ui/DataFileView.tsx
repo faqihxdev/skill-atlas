@@ -51,7 +51,7 @@ function ScalarValue({ value }: { value: unknown }) {
   if (typeof value === "boolean") {
     return <span className="font-mono text-[0.8125rem] text-(--syn-keyword)">{String(value)}</span>;
   }
-  if (typeof value === "number") {
+  if (typeof value === "number" || typeof value === "bigint") {
     return <span className="font-mono text-[0.8125rem] text-(--syn-number)">{String(value)}</span>;
   }
   const text = String(value);
@@ -272,6 +272,14 @@ export function DataFileView({
   }
 
   if (!result.ok) {
+    if (result.reason === "empty") {
+      return (
+        <div data-data-view="empty">
+          {findingNote ? <div className="mb-3">{findingNote}</div> : null}
+          <p className="text-[0.875rem] text-ink-muted">This {label} file is empty.</p>
+        </div>
+      );
+    }
     const notice =
       result.reason === "too-large"
         ? `${label} file is large. Showing source.`

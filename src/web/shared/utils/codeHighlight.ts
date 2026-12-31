@@ -59,8 +59,12 @@ const LOADERS: Record<string, LanguageLoader> = {
  * and `shell` embeds `bash`). Load those before registering the outer grammar.
  */
 const DEPENDENCIES: Partial<Record<string, readonly string[]>> = {
+  dockerfile: ["bash"],
+  javascript: ["xml"],
   markdown: ["xml"],
   shell: ["bash"],
+  typescript: ["xml"],
+  xml: ["css", "javascript"],
 };
 
 const ALIASES: Record<string, string> = {
@@ -254,17 +258,22 @@ export function readyHighlighter(language: string | null): HLJSApi | null {
 }
 
 /** Lazily loads `highlight.js/lib/core` and the grammar for `language` (plus any embedded grammar). */
-export async function loadLanguage(language: string): Promise<HLJSApi | null> {
+export async function loadLanguage(
+  language: string,
+  visiting = new Set<string>(),
+): Promise<HLJSApi | null> {
   const loader = LOADERS[language];
   if (!loader) return null;
   if (loadedCore && registered.has(language)) return loadedCore;
+  if (visiting.has(language)) return loadCore();
   const inflight = loadingLang.get(language);
   if (inflight) return inflight;
+  visiting.add(language);
   const promise = (async () => {
     const core = await loadCore();
     const deps = DEPENDENCIES[language] ?? [];
     for (const dep of deps) {
-      if (!registered.has(dep)) await loadLanguage(dep);
+      if (!registered.has(dep) && !visiting.has(dep)) await loadLanguage(dep, visiting);
     }
     if (!registered.has(language)) {
       const mod = await loader();
@@ -279,6 +288,8 @@ export async function loadLanguage(language: string): Promise<HLJSApi | null> {
   } catch (error) {
     loadingLang.delete(language);
     throw error;
+  } finally {
+    visiting.delete(language);
   }
 }
 

@@ -35,7 +35,7 @@ function scrollMarkedRow(
 }
 
 /**
- * Renders CSV, TSV and TAB files in the reader's table frame with sticky column headers, quiet
+ * Renders CSV, TSV and TAB files in the reader's table frame with a filled column header, quiet
  * row numbers, and full line-mark and in-file search highlight support.
  */
 export function TableFileView({
@@ -169,7 +169,6 @@ export function TableFileView({
                   className="outline-none"
                 >
                   <td
-                    aria-hidden
                     data-highlight-ignore
                     className="w-[1%] text-right font-mono text-[0.75rem] text-ink-muted tabular-nums select-none"
                   >
@@ -206,9 +205,7 @@ export function TableFileView({
             <Button variant="secondary" onClick={() => setExpandedKey(tableKey)}>
               Show up to {Math.min(table.rows.length, MAX_ROWS).toLocaleString("en")} rows
             </Button>
-          ) : (
-            <span>Switch to Source for the full file.</span>
-          )}
+          ) : null}
         </div>
       ) : null}
     </div>

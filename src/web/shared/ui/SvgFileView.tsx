@@ -12,7 +12,7 @@ const BACKDROPS = [
 ] as const;
 
 const BACKDROP_CLASS: Record<Backdrop, string> = {
-  auto: "bg-canvas",
+  auto: "svg-checker",
   light: "bg-[#ffffff]",
   dark: "bg-[#000000]",
 };
@@ -35,9 +35,11 @@ function svgDimensions(text: string): string | null {
       return `${Math.round(parts[2]!)} × ${Math.round(parts[3]!)}`;
     }
   }
-  const w = /\bwidth\s*=\s*["']([\d.]+)(?:px)?["']/i.exec(open)?.[1];
-  const h = /\bheight\s*=\s*["']([\d.]+)(?:px)?["']/i.exec(open)?.[1];
-  if (w && h) return `${Math.round(Number(w))} × ${Math.round(Number(h))}`;
+  const w = /(?<![\w-])width\s*=\s*["']([\d.]+)(?:px)?["']/i.exec(open)?.[1];
+  const h = /(?<![\w-])height\s*=\s*["']([\d.]+)(?:px)?["']/i.exec(open)?.[1];
+  if (w && h && Number(w) > 0 && Number(h) > 0) {
+    return `${Math.round(Number(w))} × ${Math.round(Number(h))}`;
+  }
   return null;
 }
 
