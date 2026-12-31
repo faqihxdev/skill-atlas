@@ -1331,8 +1331,15 @@ describe("adapter wiring", () => {
     await expect(
       sendChat("ask for permission", { on: svc, backend: "antigravity" }).done,
     ).rejects.toThrow(/Antigravity tried to reach outside/);
-    await new Promise((resolve) => setTimeout(resolve, 200));
-    const asked = (await fakeRecords()).find((row) => row.method === "session/request_permission");
+    let asked: Awaited<ReturnType<typeof fakeRecords>>[number] | undefined;
+    const deadline = Date.now() + 3000;
+    while (Date.now() < deadline) {
+      asked = (await fakeRecords()).find(
+        (row) => row.method === "session/request_permission" && row.answer !== undefined,
+      );
+      if (asked) break;
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    }
     expect(asked?.answer).toEqual({ outcome: { outcome: "selected", optionId: "reject" } });
     expect(logged.some((line) => line.includes("error ask-outside"))).toBe(true);
   });
