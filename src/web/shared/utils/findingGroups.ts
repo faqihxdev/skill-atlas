@@ -1,7 +1,5 @@
 import type { Finding, Severity } from "../../../shared/atlas.ts";
 
-export type FindingFilterKind = Severity | "all";
-
 export interface FindingGroup {
   /** Stable while the check keeps firing, so a group keeps its folded state across dismissals. */
   key: string;
@@ -51,21 +49,4 @@ export function groupFindings(
       SEVERITY_ORDER[a.severity] - SEVERITY_ORDER[b.severity] ||
       (rank.get(a.key) ?? 0) - (rank.get(b.key) ?? 0),
   );
-}
-
-/** Open findings in the exact display order of the Audit summary for the active severity filter. */
-export function orderedSummaryFindings(
-  allFindings: readonly Finding[],
-  filter: FindingFilterKind,
-): Finding[] {
-  const open = allFindings.filter((finding) => !finding.dismissed);
-  const counts: Record<Severity, number> = { error: 0, warning: 0, info: 0 };
-  for (const finding of open) counts[finding.severity] += 1;
-  const activeLevels = (["error", "warning", "info"] as const).filter((level) => counts[level] > 0);
-  const effectiveFilter =
-    activeLevels.length >= 2 && filter !== "all" && counts[filter] > 0 ? filter : "all";
-  const shown = open.filter(
-    (finding) => effectiveFilter === "all" || finding.severity === effectiveFilter,
-  );
-  return groupFindings(shown, allFindings).flatMap((group) => group.findings);
 }

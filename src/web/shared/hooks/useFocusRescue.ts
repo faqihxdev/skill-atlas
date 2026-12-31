@@ -55,15 +55,16 @@ export function useFocusRescue(index: AtlasIndex | null): void {
       const target = event.target;
       if (target instanceof HTMLElement && target.closest("aside")) {
         lastFocus.current = { element: target, region: "panel" };
-        const row = target.closest("li");
-        const neighbour = row?.nextElementSibling ?? row?.previousElementSibling;
-        const outerGroup = row?.parentElement?.closest("li[data-finding-group]");
-        const outerNeighbour = outerGroup?.nextElementSibling ?? outerGroup?.previousElementSibling;
-        lastNeighbourSelectors.current = [
-          ownFindingSelector(target),
-          stopSelectorFrom(neighbour),
-          stopSelectorFrom(outerNeighbour),
-        ];
+        const selectors = [ownFindingSelector(target)];
+        // The row's neighbour, then that of each item, lane or group around it.
+        for (
+          let row = target.closest("li");
+          row !== null;
+          row = row.parentElement?.closest("li") ?? null
+        ) {
+          selectors.push(stopSelectorFrom(row.nextElementSibling ?? row.previousElementSibling));
+        }
+        lastNeighbourSelectors.current = selectors;
       } else if (target instanceof HTMLElement && target.closest("[data-map-toolbar]")) {
         lastFocus.current = { element: target, region: "toolbar" };
         lastNeighbourSelectors.current = [];

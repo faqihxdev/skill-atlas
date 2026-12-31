@@ -19,8 +19,8 @@ import { trackHorizontalOverflow } from "../shared/ui/ScrollBox.tsx";
 import type { AtlasIndex } from "../shared/utils/atlasIndex.ts";
 import { findingsPrompt } from "../shared/utils/chatPrompt.ts";
 import { copyNodeForChat } from "../shared/utils/clipboard.ts";
-import { orderedSummaryFindings } from "../shared/utils/findingGroups.ts";
 import { closeDetails, focusInspector } from "../shared/utils/focus.ts";
+import { orderedSummaryFindings } from "../shared/utils/ledger.ts";
 
 const TAB_BASE =
   "pressable relative flex min-h-[44px] min-w-[44px] items-center gap-[6px] px-[4px] text-[0.84375rem] leading-tight whitespace-nowrap text-ink-muted hover:text-ink-primary data-[active]:font-medium data-[active]:text-ink-primary focus-visible:outline-offset-[-2px]";
@@ -65,7 +65,7 @@ export function MobileSheetHeader({
   const showBack = !mobileChatActive && selected !== undefined && backEntry !== null;
   const shownFindings =
     !mobileChatActive && selected === undefined
-      ? orderedSummaryFindings(index.atlas.findings, findingFilter)
+      ? orderedSummaryFindings(index.nodes, index.atlas.findings, findingFilter)
       : [];
   const showCopy = !mobileChatActive && (selected !== undefined || shownFindings.length > 0);
   const showClose = !mobileChatActive && selected !== undefined;

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Finding } from "../src/shared/atlas.ts";
-import { groupFindings, orderedSummaryFindings } from "../src/web/shared/utils/findingGroups.ts";
+import { groupFindings } from "../src/web/shared/utils/findingGroups.ts";
 
 function finding(
   id: string,
@@ -62,19 +62,5 @@ describe("groupFindings", () => {
       finding("b", "missing-path", "info", "Path not found on this PC"),
     ]);
     expect(groups.map((group) => group.severity)).toEqual(["warning", "info"]);
-  });
-});
-
-describe("orderedSummaryFindings", () => {
-  it("matches summary group order, skips dismissed findings, and falls back when a filtered severity is empty", () => {
-    const all = [
-      finding("w1", "claude-link-missing", "warning", "Not linked into Claude Code"),
-      finding("e1", "missing-path", "error", "Path not found on this PC"),
-      finding("w2", "claude-link-missing", "warning", "Not linked into Claude Code"),
-      finding("d1", "missing-path", "error", "Path not found on this PC", true),
-    ];
-    expect(orderedSummaryFindings(all, "all").map((item) => item.id)).toEqual(["e1", "w1", "w2"]);
-    expect(orderedSummaryFindings(all, "warning").map((item) => item.id)).toEqual(["w1", "w2"]);
-    expect(orderedSummaryFindings(all, "info").map((item) => item.id)).toEqual(["e1", "w1", "w2"]);
   });
 });

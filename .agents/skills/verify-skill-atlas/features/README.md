@@ -9,15 +9,15 @@ Read this before driving the app by hand, then use the matching file. `pnpm prov
 
 ## Features
 
-| Feature                       | Journey                                |
-| ----------------------------- | -------------------------------------- |
-| [Map](map.md)                 | `map`, `groups`, `notes`, `file-count` |
-| [Reading](reading.md)         | `reading`, `reader-style`              |
-| [Search](search.md)           | `search`                               |
-| [Chat with Claude](ask.md)    | `chat`                                 |
-| [Opening early](opening.md)   | `early-open`                           |
-| [Counts and state](counts.md) | `counts-and-state`                     |
-| [Findings](findings.md)       | `dismiss`, `grouped-findings`          |
-| [Failures](failures.md)       | `damaged-data`, `browser-error`        |
+| Feature                       | Journey                                       |
+| ----------------------------- | --------------------------------------------- |
+| [Map](map.md)                 | `map`, `groups`, `notes`, `file-count`        |
+| [Reading](reading.md)         | `reading`, `reader-style`                     |
+| [Search](search.md)           | `search`                                      |
+| [Chat with Claude](ask.md)    | `chat`                                        |
+| [Opening early](opening.md)   | `early-open`                                  |
+| [Counts and state](counts.md) | `counts-and-state`                            |
+| [Findings](findings.md)       | `dismiss`, `setup-ledger`, `grouped-findings` |
+| [Failures](failures.md)       | `damaged-data`, `browser-error`               |
 
 Journeys that check colour write each measured contrast to `contrast.txt` in the evidence folder.

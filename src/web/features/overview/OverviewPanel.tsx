@@ -1,18 +1,20 @@
-import { MessageSquareText, X } from "lucide-react";
+import { MessageSquareText, Settings2 } from "lucide-react";
 import { useRescanMutation } from "../../shared/api/queries.ts";
 import { useChatAgent } from "../../shared/state/chatAgent.ts";
 import { useChatStore } from "../../shared/state/chatStore.ts";
 import { useUi, type FindingFilter } from "../../shared/state/ui.ts";
 import { Button, IconButton } from "../../shared/ui/Button.tsx";
-import { CopyButton } from "../../shared/ui/CopyButton.tsx";
-import { FindingList } from "../../shared/ui/FindingRow.tsx";
-import { Fold } from "../../shared/ui/Fold.tsx";
+import { CopyIconButton } from "../../shared/ui/CopyButton.tsx";
 import { SeverityMark } from "../../shared/ui/Marks.tsx";
 import { PathText } from "../../shared/ui/PathText.tsx";
 import { countBySeverity, type AtlasIndex } from "../../shared/utils/atlasIndex.ts";
 import { CHAT_SETUP_PROMPT, findingsPrompt } from "../../shared/utils/chatPrompt.ts";
 import { firstSkillsFolder, plural, PROVIDER_LABEL } from "../../shared/utils/format.ts";
+import { effectiveFilter, orderedSummaryFindings, SEVERITIES } from "../../shared/utils/ledger.ts";
 import { looseWhenTall } from "../../shared/utils/sticky.ts";
+import { SetupLedger } from "./SetupLedger.tsx";
+
+const FILTER_LABEL = { error: "Errors", warning: "Warnings", info: "Notes" } as const;
 
 function shortenHome(raw: string, home: string): string {
   const normRaw = raw.replaceAll("\\", "/");
@@ -55,59 +57,6 @@ function NoSkills({ index }: { index: AtlasIndex }) {
           }}
         >
           {rescan.isPending ? "Scanning…" : "Scan again"}
-        </Button>
-      </div>
-    </div>
-  );
-}
-
-/** Calm, dismissible first-visit orientation strip for a populated setup. */
-function FirstVisitHint({ index }: { index: AtlasIndex }) {
-  const dismiss = useUi((state) => state.dismissOrientation);
-  const openPreferences = useUi((state) => state.openPreferences);
-  const skills = index.atlas.nodes.filter((node) => node.kind === "skill").length;
-  const docs = index.atlas.nodes.filter(
-    (node) => node.kind === "doc" && node.role !== "note",
-  ).length;
-  const notes = index.atlas.nodes.filter(
-    (node) => node.kind === "doc" && node.role === "note",
-  ).length;
-  const mcps = index.atlas.nodes.filter((node) => node.kind === "mcp").length;
-  const providers = index.atlas.nodes
-    .filter((node) => node.kind === "provider")
-    .map((node) => PROVIDER_LABEL[node.provider]);
-  const counts: string[] = [];
-  if (skills > 0) counts.push(plural(skills, "skill"));
-  if (docs > 0) counts.push(plural(docs, "instruction file"));
-  if (notes > 0) counts.push(plural(notes, "note"));
-  if (mcps > 0) counts.push(plural(mcps, "MCP server"));
-  const summary =
-    counts.length > 0
-      ? `Mapped ${counts.join(", ")}${providers.length > 0 ? ` for ${providers.join(", ")}` : ""}.`
-      : "Your agent setup is mapped on the right.";
-  return (
-    <div
-      data-orientation-hint
-      className="rounded-lg border border-hairline bg-surface px-3 py-2.5 text-[0.8125rem] leading-snug text-ink-secondary"
-    >
-      <div className="flex items-start gap-2">
-        <p className="min-w-0 flex-1">
-          <span className="font-medium text-ink-primary">{summary}</span> Click any card on the map
-          to read it and see its connections.
-        </p>
-        <IconButton label="Dismiss this tip" size="sm" onClick={dismiss}>
-          <X size={13} aria-hidden />
-        </IconButton>
-      </div>
-      <div className="mt-2 flex flex-wrap items-center gap-2">
-        <Button
-          variant="ghost"
-          wrap
-          className="px-2"
-          data-preferences-opener
-          onClick={() => openPreferences("looks")}
-        >
-          Folders & preferences…
         </Button>
       </div>
     </div>
@@ -164,45 +113,35 @@ function DamagedData({ folder }: { folder: string }) {
   );
 }
 
+/** One line on how the setup stands, for when there is no choice of severities to offer. */
+function healthLine(index: AtlasIndex, counts: ReturnType<typeof countBySeverity>): string {
+  if (index.atlas.nodes.length === 0) {
+    return "Nothing checked yet. Findings appear here once Skill Atlas maps a folder.";
+  }
+  if (counts.error > 0) return `${plural(counts.error, "error")} open.`;
+  if (counts.warning > 0) return `${plural(counts.warning, "warning")} open.`;
+  if (counts.info > 0) return `No errors or warnings. ${plural(counts.info, "note")} open.`;
+  return index.atlas.nodes.some((node) => node.kind === "skill")
+    ? "No open findings."
+    : "No skills to check yet.";
+}
+
 export function OverviewPanel({ index }: { index: AtlasIndex }) {
   const filter = useUi((state) => state.findingFilter);
   const setFilter = useUi((state) => state.setFindingFilter);
-  const showDismissed = useUi((state) => state.showDismissed);
-  const setShowDismissed = useUi((state) => state.setShowDismissed);
-  const orientationDismissed = useUi((state) => state.orientationDismissed);
+  const openPreferences = useUi((state) => state.openPreferences);
 
-  const open = index.atlas.findings.filter((finding) => !finding.dismissed);
-  const dismissed = index.atlas.findings.filter((finding) => finding.dismissed);
-  const counts = countBySeverity(open);
-  const levels = (
-    [
-      { id: "error", label: "Errors", count: counts.error },
-      { id: "warning", label: "Warnings", count: counts.warning },
-      { id: "info", label: "Notes", count: counts.info },
-    ] as const
-  ).filter((item) => item.count > 0);
-  const showFilters = levels.length >= 2;
-  const filters: { id: FindingFilter; label: string; count: number }[] = showFilters
-    ? [{ id: "all", label: "All", count: open.length }, ...levels]
-    : [];
-  const activeFilter = showFilters && filter !== "all" && counts[filter] > 0 ? filter : "all";
-  const shown = open.filter(
-    (finding) => activeFilter === "all" || finding.severity === activeFilter,
-  );
-  const emptyMap = index.atlas.nodes.length === 0;
-  const noSkills = !emptyMap && !index.atlas.nodes.some((node) => node.kind === "skill");
-  const showOrientation = !emptyMap && !noSkills && !orientationDismissed;
+  const { nodes, findings } = index.atlas;
+  const counts = countBySeverity(findings.filter((finding) => !finding.dismissed));
+  const levels = SEVERITIES.filter((severity) => counts[severity] > 0);
+  const activeFilter = effectiveFilter(findings, filter);
+  const shown = orderedSummaryFindings(index.nodes, findings, filter);
+  const filters: { id: FindingFilter; label: string; count: number }[] = [
+    { id: "all", label: "All", count: counts.error + counts.warning + counts.info },
+    ...levels.map((id) => ({ id, label: FILTER_LABEL[id], count: counts[id] })),
+  ];
+  const noSkills = nodes.length > 0 && !nodes.some((node) => node.kind === "skill");
   const hasConfigError = Boolean(index.atlas.configError);
-  const hasNotice =
-    index.atlas.damagedCopy !== null || hasConfigError || noSkills || showOrientation;
-
-  const emptyMessage = emptyMap
-    ? "Nothing checked yet. Findings appear here once Skill Atlas maps a folder."
-    : noSkills
-      ? "No skills to check yet."
-      : dismissed.length > 0
-        ? `No open findings. ${plural(dismissed.length, "finding")} you dismissed ${dismissed.length === 1 ? "is" : "are"} hidden below.`
-        : "No open findings. Every check passes.";
 
   return (
     <div
@@ -215,12 +154,11 @@ export function OverviewPanel({ index }: { index: AtlasIndex }) {
       <h2 id="summary-title" tabIndex={-1} className="sr-only">
         Audit summary
       </h2>
-      {hasNotice ? (
-        <div className="flex shrink-0 flex-col gap-3 border-b border-hairline px-5 py-4">
+      {index.atlas.damagedCopy !== null || hasConfigError || noSkills ? (
+        <div className="flex shrink-0 flex-col gap-3 border-b border-hairline px-[18px] py-4">
           {index.atlas.damagedCopy ? <DamagedData folder={index.atlas.damagedCopy} /> : null}
           {hasConfigError ? <ConfigProblemNotice index={index} /> : null}
           {noSkills ? <NoSkills index={index} /> : null}
-          {showOrientation ? <FirstVisitHint index={index} /> : null}
         </div>
       ) : null}
 
@@ -228,39 +166,38 @@ export function OverviewPanel({ index }: { index: AtlasIndex }) {
         <div
           data-sticky
           ref={looseWhenTall}
-          className="sticky top-0 z-[15] bg-canvas data-[loose]:static"
+          className="sticky top-0 z-[15] border-b border-hairline bg-canvas data-[loose]:static"
         >
-          <div
-            className={`flex shrink-0 flex-wrap items-center gap-x-2 gap-y-1.5 pt-[5px] pr-3 pl-5 max-md:contents ${showFilters ? "" : "pb-2"}`}
-          >
+          <div className="flex items-center gap-0.5 pt-2.5 pr-2.5 pl-[18px] max-md:contents">
             <h2
               id="findings-title"
               tabIndex={-1}
-              className="mr-auto font-display text-[0.875rem] font-semibold text-ink-primary max-md:sr-only"
+              className="mr-auto min-w-0 font-display text-[1rem] leading-snug font-semibold text-ink-primary max-md:sr-only"
             >
-              Findings
-              {!showFilters && open.length > 0 ? (
-                <span className="ml-2 font-sans font-normal text-ink-muted tabular-nums">
-                  {open.length}
-                </span>
-              ) : null}
+              Your setup
             </h2>
             {shown.length > 0 ? (
-              <span className="max-md:hidden">
-                <CopyButton
-                  variant="ghost"
-                  className="-ml-2 px-2"
-                  getText={() => findingsPrompt(index, shown)}
-                  icon={<MessageSquareText size={15} aria-hidden />}
-                >
-                  Copy for chat
-                </CopyButton>
-              </span>
+              <CopyIconButton
+                label="Copy for chat"
+                doneLabel="Copied for chat"
+                icon={<MessageSquareText size={16} aria-hidden />}
+                className="max-md:hidden"
+                getText={() => findingsPrompt(index, shown)}
+              />
             ) : null}
+            <IconButton
+              label="Preferences"
+              size="sm"
+              data-preferences-opener
+              className="max-md:hidden"
+              onClick={() => openPreferences()}
+            >
+              <Settings2 size={16} aria-hidden />
+            </IconButton>
           </div>
-          {showFilters ? (
+          {levels.length >= 2 ? (
             <div
-              className="flex shrink-0 flex-wrap gap-1 px-4 pt-2 pb-2"
+              className="flex flex-wrap gap-1 px-2.5 pt-1.5 pb-2.5"
               role="group"
               aria-label="Show findings of"
             >
@@ -269,48 +206,26 @@ export function OverviewPanel({ index }: { index: AtlasIndex }) {
                   key={item.id}
                   type="button"
                   aria-pressed={activeFilter === item.id}
-                  className="pressable min-h-[min(2rem,40px)] rounded-md border border-transparent px-2.5 py-1 text-[0.8125rem] text-ink-muted hover:text-ink-primary touch:min-h-[44px] aria-pressed:border-control-edge aria-pressed:bg-surface-elevated aria-pressed:font-medium aria-pressed:text-ink-primary"
+                  className="pressable inline-flex min-h-[min(1.75rem,40px)] items-center gap-1.5 rounded-md border border-transparent px-2 text-[0.8125rem] text-ink-muted hover:text-ink-primary touch:min-h-[44px] aria-pressed:border-control-edge aria-pressed:bg-surface-elevated aria-pressed:font-medium aria-pressed:text-ink-primary"
                   onClick={() => setFilter(item.id)}
                 >
-                  {item.label} <span className="tabular-nums">{item.count}</span>
+                  {item.id === "all" ? null : <SeverityMark severity={item.id} silent />}
+                  <span className="cap-box">
+                    {item.label} <span className="tabular-nums">{item.count}</span>
+                  </span>
                 </button>
               ))}
             </div>
-          ) : null}
-        </div>
-        <div className="px-2.5 pb-6">
-          {shown.length === 0 ? (
-            <p className="px-2.5 py-3 text-[0.875rem] text-ink-muted" role="status">
-              {emptyMessage}
-            </p>
           ) : (
-            <FindingList className="fade-up" index={index} findings={shown} showNode scope="open" />
+            <p
+              role="status"
+              className="px-[18px] pb-3 text-[0.84375rem] leading-snug text-ink-muted max-md:pt-3"
+            >
+              {healthLine(index, counts)}
+            </p>
           )}
-          {dismissed.length > 0 ? (
-            <>
-              <button
-                type="button"
-                data-dismissed-toggle
-                aria-expanded={showDismissed}
-                aria-controls="summary-dismissed"
-                className="pressable mt-2 min-h-8 rounded px-2.5 py-1.5 text-[0.8125rem] text-ink-muted hover:text-ink-primary touch:min-h-[44px]"
-                onClick={() => setShowDismissed(!showDismissed)}
-              >
-                {showDismissed ? "Hide" : "Show"} {plural(dismissed.length, "dismissed finding")}
-              </button>
-              <Fold open={showDismissed} id="summary-dismissed">
-                <FindingList
-                  label="Dismissed findings"
-                  index={index}
-                  findings={dismissed}
-                  showNode
-                  scope="dismissed"
-                  folded={!showDismissed}
-                />
-              </Fold>
-            </>
-          ) : null}
         </div>
+        <SetupLedger index={index} />
       </section>
     </div>
   );

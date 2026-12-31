@@ -2050,7 +2050,7 @@ export function Preferences({ index }: { index: AtlasIndex }) {
           }}
           finalFocus={() =>
             preferencesOriginElement() ??
-            document.querySelector<HTMLElement>('[aria-label="Preferences"]') ??
+            document.querySelector<HTMLElement>('[data-map-toolbar] [aria-label="Preferences"]') ??
             document.querySelector<HTMLElement>('[aria-label^="Theme:"]') ??
             false
           }

@@ -95,6 +95,7 @@ export function CopyIconButton({
   doneLabel = "Copied",
   icon,
   side,
+  className = "",
   runCopy,
 }: {
   getText: () => string;
@@ -102,6 +103,7 @@ export function CopyIconButton({
   doneLabel?: string;
   icon?: ReactNode;
   side?: "top" | "bottom" | "left" | "right";
+  className?: string;
   runCopy?: (onCopied: () => void) => void;
 }) {
   const { copied, copy } = useCopy(getText, runCopy);
@@ -110,6 +112,7 @@ export function CopyIconButton({
       label={copied ? doneLabel : label}
       {...(side ? { side } : {})}
       size="sm"
+      className={className}
       onClick={copy}
     >
       <CopyIcon copied={copied} size={14} icon={icon} />

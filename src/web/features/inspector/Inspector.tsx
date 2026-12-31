@@ -286,7 +286,6 @@ export function Inspector({ index, node }: { index: AtlasIndex; node: AtlasNode 
             label="Dismissed findings"
             index={index}
             findings={dismissed}
-            showNode={false}
             scope={`node-dismissed:${shownNode.id}`}
             folded={!showDismissed}
             activeFindingId={findingInFindingsTab ? openFinding.id : null}
@@ -308,7 +307,6 @@ export function Inspector({ index, node }: { index: AtlasIndex; node: AtlasNode 
             label="Errors and warnings"
             index={index}
             findings={open}
-            showNode={false}
             scope={`node:${shownNode.id}`}
             stops={false}
             activeFindingId={findingInFindingsTab ? openFinding.id : null}
@@ -326,7 +324,6 @@ export function Inspector({ index, node }: { index: AtlasIndex; node: AtlasNode 
               label="Notes"
               index={index}
               findings={notes}
-              showNode={false}
               scope={`node:${shownNode.id}`}
               stops={false}
               activeFindingId={findingInFindingsTab ? openFinding.id : null}
