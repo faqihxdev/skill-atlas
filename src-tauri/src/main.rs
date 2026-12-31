@@ -479,9 +479,6 @@ async fn start_local_server(app: AppHandle) -> Result<DesktopStateDto, String> {
         if let Some(prev) = backend.owned.lock().ok().and_then(|mut guard| guard.take()) {
             prev.stop();
         }
-        if let Some(prev) = backend.owned.lock().ok().and_then(|mut guard| guard.take()) {
-            prev.stop();
-        }
         spawn_owned_sidecar(&app, &paths)?;
         collect_desktop_state(&app)
     })
