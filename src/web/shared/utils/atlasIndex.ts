@@ -94,7 +94,7 @@ export function countProblems(index: AtlasIndex): number {
   return count;
 }
 
-export function countBySeverity(findings: Finding[]): Record<Severity, number> {
+export function countBySeverity(findings: readonly Finding[]): Record<Severity, number> {
   const counts: Record<Severity, number> = { error: 0, warning: 0, info: 0 };
   for (const finding of findings) counts[finding.severity] += 1;
   return counts;

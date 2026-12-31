@@ -32,6 +32,37 @@ export function findingStopSelector(stop: Element): string | null {
   return toggle === null ? null : findingGroupSelector(toggle);
 }
 
+/** What focus steps through in a list of findings: open rows, and the headers that fold them. */
+const FINDING_STOPS = "[data-finding-open], [data-finding-group-toggle]";
+
+/**
+ * The stop nearest a finding's row that matches `only`, next one first, so focus steps on through
+ * the list and across group boundaries. The header of the row's own group is skipped: that group may
+ * not survive the change.
+ */
+export function neighbourStop(row: Element | null, only = "*"): string | null {
+  const list = row?.closest("[data-findings-list]");
+  const own = row?.querySelector("[data-finding-open]");
+  if (!list || !own) return null;
+  const ownToggle = row
+    ?.closest("[data-finding-group]")
+    ?.querySelector("[data-finding-group-toggle]");
+  const stops = [...list.querySelectorAll(FINDING_STOPS)].filter(
+    (stop) => stop === own || (stop !== ownToggle && stop.matches(only)),
+  );
+  const at = stops.indexOf(own);
+  const next = stops[at + 1] ?? stops[at - 1];
+  return next ? findingStopSelector(next) : null;
+}
+
+/** Where focus goes once an undone finding is back but the severity filter or another view hides it. */
+export const UNDO_FALLBACKS = [
+  '[aria-label="Show findings of"] [aria-pressed="true"]',
+  "#findings-title",
+  'aside [role="tab"][aria-selected="true"]',
+  "#inspector-title",
+] as const;
+
 export function rememberReturnFocus(selector: string): void {
   returnTo = selector;
 }

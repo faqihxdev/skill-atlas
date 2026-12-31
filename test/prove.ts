@@ -522,6 +522,12 @@ async function focusedStop(page: Page): Promise<string | null> {
   })()`)) as string | null;
 }
 
+/** Opens a lane of the summary if it is folded, so its rows can be clicked. */
+async function openLane(page: Page, lane: string): Promise<void> {
+  const header = page.locator(`[data-finding-group-toggle="lane:${lane}"]`);
+  if ((await header.getAttribute("aria-expanded")) === "false") await header.click();
+}
+
 const JOURNEYS: Journey[] = [
   {
     name: "map",
@@ -724,8 +730,9 @@ const JOURNEYS: Journey[] = [
         await page.emulateMedia({ reducedMotion: "reduce" });
       }
 
-      // Scrolled finding row actions stay under the sticky Findings header rather than painting over it.
+      // Scrolled finding row actions stay under the sticky summary header rather than painting over it.
       await page.setViewportSize({ width: 1440, height: 600 });
+      await openLane(page, "skill");
       const hitOverCopy = (await page.evaluate(`(() => {
         const aside = document.querySelector("aside");
         const copy = document.querySelector("aside [data-sticky] button");
@@ -736,9 +743,9 @@ const JOURNEYS: Journey[] = [
         aside.scrollTop = Math.max(0, aside.scrollTop + (btnRect.top - copyRect.top));
         const after = copy.getBoundingClientRect();
         const top = document.elementFromPoint(after.left + after.width / 2, after.top + after.height / 2);
-        return Boolean(top && (copy === top || copy.contains(top)));
+        return Boolean(aside.scrollTop > 0 && top && (copy === top || copy.contains(top)));
       })()`)) as boolean | null;
-      check(hitOverCopy === true, "sticky Findings header stays above scrolled row action icons");
+      check(hitOverCopy === true, "sticky summary header stays above scrolled row action icons");
       await page.setViewportSize({ width: 1440, height: 900 });
       await page.evaluate(
         `(() => { const aside = document.querySelector("aside"); if (aside) aside.scrollTop = 0; })()`,
@@ -751,7 +758,7 @@ const JOURNEYS: Journey[] = [
         `${nodes} cards on the map`,
       );
 
-      // Counts live in brackets on each lane heading instead of as prose above Findings.
+      // Counts live in brackets on each lane, on the map and in the summary, instead of as prose.
       const summaryText = await page.locator("aside").innerText();
       check(
         !/read by \d+ provider/i.test(summaryText) &&
@@ -1487,6 +1494,7 @@ const JOURNEYS: Journey[] = [
       await page.locator("aside #inspector-title").waitFor({ state: "detached" });
       await workflow.click();
       await card(page, "skill:beta").waitFor({ state: "detached" });
+      await openLane(page, "skill");
       await page.locator('[data-finding-open][aria-label*=", beta"]').first().click();
       await page.getByRole("region", { name: /beta$/ }).waitFor();
       await card(page, "skill:beta").waitFor();
@@ -1903,6 +1911,8 @@ const JOURNEYS: Journey[] = [
       // Opening an uncached finding from a scrolled Findings list still jumps to the marked line
       // inside the panel viewport and displays its inline finding note right in flow.
       await page.setViewportSize({ width: 1440, height: 320 });
+      await openLane(page, "doc");
+      await openLane(page, "skill");
       const scrolledSummary = await aside.evaluate((element) => {
         const box = element as unknown as {
           scrollTop: number;
@@ -1953,12 +1963,24 @@ const JOURNEYS: Journey[] = [
       await page.keyboard.press("Escape");
       await page.locator("#findings-title").waitFor();
 
-      // Back past the first finding is one with a file but no line, so focus goes to the panel.
-      await page.locator("[data-finding-open]").first().click();
+      // The next finding has a file but no line, so focus goes to the panel.
+      await page
+        .locator('[data-finding-open][aria-label*="alpha, SKILL.md line 12"]')
+        .first()
+        .click();
       await page.locator('aside [aria-current="location"]:focus').waitFor();
-      await page.keyboard.press("[");
+      await page.keyboard.press("]");
       await page.locator('aside [role="tab"][aria-selected="true"]:focus').waitFor();
-      await checkNoteInView(app, page, "the last finding at 667x375");
+      await page.locator("#file-bar").getByText("orphan.md").waitFor();
+      await checkNoteInView(app, page, "a finding without a line at 667x375");
+      await page.keyboard.press("Escape");
+      await page.locator("#findings-title").waitFor();
+
+      // Back past the first finding is the last one, in the order the summary shows them.
+      await page.locator("[data-finding-open]").first().click();
+      await page.getByRole("region", { name: /Codex$/ }).waitFor();
+      await page.keyboard.press("[");
+      await page.getByRole("region", { name: /paper_mcp$/ }).waitFor();
       await page.keyboard.press("Escape");
       await page.locator("#findings-title").waitFor();
       await page.emulateMedia({ reducedMotion: "reduce" });
@@ -2097,6 +2119,8 @@ const JOURNEYS: Journey[] = [
         await closePanel();
 
         // A finding on a table row marks the row inside the frame.
+        await openLane(page, "doc");
+        await openLane(page, "skill");
         await page
           .locator('[data-finding-open][aria-label^="Registry lists a skill"]')
           .first()
@@ -3771,8 +3795,314 @@ const JOURNEYS: Journey[] = [
     },
   },
   {
-    name: "grouped-findings",
+    name: "setup-ledger",
     isolated: async (app) => {
+      await app.start();
+    },
+    run: async (page, app, shoot) => {
+      await card(page, "skill:alpha").waitFor();
+      const atlas = await app.atlas();
+      const idOf = (rule: string, nodeId: string, file?: string) =>
+        atlas.findings.find(
+          (finding) =>
+            finding.rule === rule &&
+            finding.nodeId === nodeId &&
+            (file === undefined || finding.file === file),
+        )?.id ?? "";
+      const focusOn = async (id: string, what: string) => {
+        await app.until(async () => (await focusedStop(page)) === id, what);
+      };
+      const lane = (id: string) => page.locator(`[data-ledger-lane="${id}"]`);
+      const laneHeader = (id: string) => page.locator(`[data-finding-group-toggle="lane:${id}"]`);
+      const row = (id: string) =>
+        page.locator("li[data-finding-row]").filter({
+          has: page.locator(`[data-finding-open="${id}"]`),
+        });
+      const names = (locator: Locator, attribute: string) =>
+        locator.evaluateAll(
+          (elements, name) =>
+            elements.map((element) =>
+              (
+                element as unknown as { getAttribute: (name: string) => string | null }
+              ).getAttribute(name),
+            ),
+          attribute,
+        );
+      const openLanes = async () =>
+        (
+          await names(
+            page.locator('[data-finding-group-toggle][aria-expanded="true"]'),
+            "data-finding-group-toggle",
+          )
+        ).join(",");
+
+      // Lanes run in map order. With many findings open, only the first lane with an error starts open.
+      check(
+        (await names(page.locator("[data-ledger-lane]"), "data-ledger-lane")).join(",") ===
+          "provider,doc,note,skill,mcp,tool",
+        "the summary lists the map's lanes in the map's order",
+      );
+      check((await openLanes()) === "lane:provider", "only the first lane with an error is open");
+      check(
+        (await lane("skill").locator("[data-finding-open]").count()) === 0,
+        "rows in a folded lane are no focus stops",
+      );
+      const labels = await names(page.locator("[data-finding-group-toggle]"), "aria-label");
+      check(
+        labels.join(" | ").replaceAll("\u00a0", " ") ===
+          [
+            "Providers: Claude Code, Codex, 1 error, 1 note",
+            "Instructions (4), 3 errors",
+            "Skills (4), 1 error, 7 warnings, 3 notes",
+            "MCP servers (2), 1 note",
+          ].join(" | "),
+        `lane headers name their counts (${labels.join(" | ")})`,
+      );
+      for (const id of ["note", "tool"]) {
+        check(
+          (await lane(id).getByText("Nothing open").count()) === 1 &&
+            (await lane(id).locator("button").count()) === 0,
+          `the ${id} lane is a quiet line with a tick`,
+        );
+      }
+      check(
+        (await page.locator("aside").getByText("Note files").count()) === 1,
+        "the lane of note files is not called Notes, which is a severity",
+      );
+      for (const theme of ["light", "dark"] as const) {
+        await setTheme(page, theme);
+        await shoot(`busy-${theme}`);
+      }
+
+      // An open lane puts each finding under its item, worst item first.
+      await laneHeader("skill").click();
+      await lane("skill").locator("[data-finding-open]").first().waitFor();
+      check(
+        (await names(lane("skill").locator("[data-ledger-item]"), "data-ledger-item")).join(",") ===
+          "skill:alpha,skill:beta,skill:delta,skill:gamma-skill",
+        "each skill with findings appears once",
+      );
+      const alphaRows = lane("skill").getByRole("list", { name: "alpha", exact: true });
+      check(
+        (await names(alphaRows.locator(":scope > li"), "data-severity")).join(",") ===
+          "error,warning,warning,info,info",
+        "an item's findings run errors, warnings, then notes",
+      );
+      const linkRow = (await alphaRows.locator(":scope > li").nth(1).innerText()).replaceAll(
+        "\n",
+        "",
+      );
+      check(
+        linkRow.includes("Link target does not exist") &&
+          linkRow.includes("references/missing.md") &&
+          linkRow.includes(":11"),
+        `a row shows its title, target and line (${JSON.stringify(linkRow)})`,
+      );
+      await settled(app, lane("skill"));
+      await shoot("skills-dark");
+      await setTheme(page, "light");
+      await shoot("skills-light");
+      await measureContrast(
+        alphaRows.locator("[data-finding-open] > span > span").nth(1),
+        "a row's target",
+        4.5,
+      );
+
+      // One item's findings can be copied on their own.
+      const copied = await copyWith(app, page.locator("aside"), "Copy delta for chat");
+      check(
+        copied.includes("scripts/unused.py") && !copied.includes("references/missing.md"),
+        "copying an item copies only its findings",
+      );
+
+      // An item's name previews it on the map, and opens it. Closing it leads back to the name.
+      const betaName = page.locator('[data-ledger-item="skill:beta"]');
+      await betaName.hover();
+      await page.locator('.atlas-card[data-dim="true"]').first().waitFor();
+      check(
+        (await card(page, "skill:beta")
+          .locator("xpath=ancestor-or-self::*[@data-dim]")
+          .first()
+          .getAttribute("data-dim")) === "false",
+        "hovering an item's name lights its card",
+      );
+      await betaName.click();
+      await page.getByRole("region", { name: /beta$/ }).waitFor();
+      await page.keyboard.press("Escape");
+      await page.locator('[data-ledger-item="skill:beta"]:focus').waitFor();
+
+      // Opening a finding and pressing Escape keeps the lanes as they were and returns focus.
+      const missing = (node: string) => idOf("claude-link-missing", node);
+      await page.locator(`[data-finding-open="${missing("skill:beta")}"]`).click();
+      await page.locator("aside #inspector-title").waitFor();
+      await page.keyboard.press("Escape");
+      await page.locator("aside #inspector-title").waitFor({ state: "detached" });
+      await focusOn(missing("skill:beta"), "return focus lands back on the row");
+      check(
+        (await openLanes()) === "lane:provider,lane:skill",
+        "open lanes stay open after inspecting a finding",
+      );
+
+      // A header folds with the keyboard too, and a reload starts over.
+      await laneHeader("skill").press("Enter");
+      await app.until(async () => (await openLanes()) === "lane:provider", "Enter to fold a lane");
+      await laneHeader("doc").press("Enter");
+      await app.until(
+        async () => (await openLanes()) === "lane:provider,lane:doc",
+        "Enter to open a lane",
+      );
+      await page.reload();
+      await card(page, "skill:alpha").waitFor();
+      check((await openLanes()) === "lane:provider", "reloading starts with one open lane again");
+
+      // A severity filter hides rows. A lane it empties goes quiet, with no tick it has not earned.
+      const filterGroup = page.getByRole("group", { name: "Show findings of" });
+      await filterGroup.getByRole("button", { name: /^Warnings/ }).click();
+      await openLane(page, "skill");
+      check(
+        (await page.locator('[data-finding-row]:not([data-severity="warning"])').count()) === 0 &&
+          (await page.locator("[data-finding-row]").count()) === 7,
+        "the Warnings filter shows only warnings",
+      );
+      check(
+        (await lane("doc").locator("button").count()) === 0 &&
+          (await lane("doc").getByText("Nothing open").count()) === 0,
+        "a lane with only hidden findings has no header button and no tick",
+      );
+      await filterGroup.getByRole("button", { name: /^All/ }).click();
+
+      // Dismissing steps focus to the next row, on to the next item, then to the next lane.
+      const dismiss = (id: string) => row(id).getByRole("button", { name: /^Dismiss: / });
+      await openLane(page, "skill");
+      check(
+        (await dismiss(missing("skill:delta")).getAttribute("aria-label"))?.startsWith(
+          "Dismiss: Not linked into Claude Code: ",
+        ) === true &&
+          (await dismiss(missing("skill:delta")).getAttribute("aria-label"))?.endsWith(
+            ", delta",
+          ) === true,
+        "a row's Dismiss button keeps the full name",
+      );
+      const orphan = idOf("unreferenced-file", "skill:alpha", "references/orphan.md");
+      const tool = idOf("unreferenced-file", "skill:alpha", "scripts/tool.ps1");
+      await dismiss(orphan).click();
+      await focusOn(tool, "focus on the next row of the item");
+      await dismiss(tool).click();
+      await focusOn(missing("skill:beta"), "focus on the next item's first row");
+      const gammaLast = missing("skill:gamma-skill");
+      await dismiss(gammaLast).click();
+      await focusOn("lane:mcp", "focus on the next lane's header");
+      check(
+        (await openLanes()) === "lane:provider,lane:skill",
+        "dismissing leaves every lane as it stood",
+      );
+
+      // Dismissed findings come back into their own item, marked hollow, behind one switch.
+      const dismissedSwitch = page.getByRole("switch", { name: "Show dismissed (3)", exact: true });
+      check(
+        (await dismissedSwitch.getAttribute("aria-checked")) === "false" &&
+          (await page.locator("[data-finding-dismissed]").count()) === 0,
+        "dismissed findings start hidden",
+      );
+      await dismissedSwitch.click();
+      check(
+        (await dismissedSwitch.getAttribute("aria-checked")) === "true" &&
+          (await names(alphaRows.locator("[data-finding-open]"), "data-finding-open"))
+            .slice(-2)
+            .join(",") === [orphan, tool].join(","),
+        "dismissed findings show last under their item",
+      );
+      check(
+        (await laneHeader("skill").getAttribute("aria-label"))?.replaceAll("\u00a0", " ") ===
+          "Skills (4), 1 error, 6 warnings, 1 note, 3 dismissed",
+        "a lane counts its dismissed findings apart",
+      );
+      const openCopy = await copyWith(app, page.locator("aside"), "Copy alpha for chat");
+      check(!openCopy.includes("references/orphan.md"), "dismissed findings stay out of the copy");
+      for (const theme of ["light", "dark"] as const) {
+        await setTheme(page, theme);
+        await settled(app, row(orphan));
+        await shoot(`dismissed-${theme}`);
+      }
+      await measureContrast(
+        row(orphan).locator("[data-finding-open] > span > span").first(),
+        "a dismissed row's title",
+        4.5,
+      );
+
+      // Bringing one back moves on to the next dismissed row. The last goes with the switch.
+      const restore = (id: string) => row(id).getByRole("button", { name: /^Bring back: / });
+      await restore(orphan).click();
+      await focusOn(tool, "focus on the next dismissed row");
+      await restore(tool).click();
+      await focusOn(gammaLast, "focus on the last dismissed row");
+      await restore(gammaLast).click();
+      await page.getByRole("switch").waitFor({ state: "detached" });
+      await focusOn(gammaLast, "focus stays on the row brought back");
+
+      // On a phone the sheet's title bar has the title and copy, and every control is 44 px.
+      await page.setViewportSize({ width: 390, height: 844 });
+      const aside = page.locator("aside");
+      await aside.locator("[data-ledger-lane]").first().waitFor();
+      check(
+        (await page.getByRole("button", { name: "Copy for chat", exact: true }).count()) === 1,
+        "one Copy for chat on a phone",
+      );
+      await dismiss(orphan).scrollIntoViewIfNeeded();
+      await dismiss(orphan).click();
+      const phoneSwitch = page.getByRole("switch", { name: "Show dismissed (1)" });
+      for (const [name, target] of [
+        ["lane header", laneHeader("skill")],
+        ["item name", betaName],
+        ["row", page.locator(`[data-finding-open="${tool}"]`)],
+        ["row action", dismiss(tool)],
+        ["dismissed switch", phoneSwitch],
+      ] as const) {
+        const box = await target.boundingBox();
+        check((box?.height ?? 0) >= 44, `${name} is 44 px on a phone (${box?.height})`);
+      }
+      check(
+        (await computed(dismiss(tool), "opacity")) === "1",
+        "row actions show without hover on a phone",
+      );
+      check(
+        (await phoneSwitch.getAttribute("aria-checked")) === "true" &&
+          (await row(orphan)
+            .getByRole("button", { name: /^Bring back: / })
+            .count()) === 1,
+        "the switch stays on, so a finding dismissed now stays in its place",
+      );
+      for (const theme of ["dark", "light"] as const) {
+        await setTheme(page, theme);
+        await settled(app, row(orphan));
+        await shoot(`mobile-${theme}`);
+      }
+    },
+  },
+  {
+    name: "ledger-edges",
+    isolated: async (app) => {
+      for (const name of ["one", "two"]) {
+        await app.fixture.write(
+          `.agents/skills/delta/references/${name}.md`,
+          `# ${name}\n\nSee [this](missing.md).\n`,
+        );
+      }
+      await app.fixture.write(
+        "code/app/.claude/skills/alpha/SKILL.md",
+        "---\nname: alpha\ndescription: The app's own alpha.\n---\n\nSee [this](gone.md).\n",
+      );
+      await fs.mkdir(app.fixture.roots.dataDir, { recursive: true });
+      await fs.writeFile(
+        path.join(app.fixture.roots.dataDir, "config.json"),
+        JSON.stringify({
+          version: 1,
+          workspaces: [
+            { id: "app", name: "app", path: path.join(app.fixture.home, "code", "app") },
+          ],
+        }),
+        "utf8",
+      );
       await app.start();
     },
     run: async (page, app, shoot) => {
@@ -3781,169 +4111,142 @@ const JOURNEYS: Journey[] = [
       const idOf = (rule: string, nodeId: string) =>
         atlas.findings.find((finding) => finding.rule === rule && finding.nodeId === nodeId)?.id ??
         "";
-      const focusOn = async (id: string, what: string) => {
-        await app.until(async () => (await focusedStop(page)) === id, what);
-      };
-      const list = page.locator("[data-findings-list]").first();
+      const laneHeader = (id: string) => page.locator(`[data-finding-group-toggle="lane:${id}"]`);
 
-      // Errors come first, then warnings, then notes.
-      const order = { error: 0, warning: 1, info: 2 } as Record<string, number>;
-      const severities = await list
-        .locator(":scope > li")
-        .evaluateAll((items) =>
-          items.map(
-            (item) => (item as unknown as { dataset: { severity: string } }).dataset.severity,
-          ),
-        );
-      check(
-        severities.every(
-          (severity, at) =>
-            at === 0 || (order[severity] ?? 0) >= (order[severities[at - 1] ?? ""] ?? 0),
-        ),
-        `groups run by severity (${severities.join(", ")})`,
+      // A finding dismissed in another tab folds the lane that holds focus: focus goes to its header.
+      const claudeNote = page.locator(
+        `[data-finding-open="${idOf("claude-only-skill", "provider:claude")}"]`,
+      );
+      await claudeNote.focus();
+      const answer = await fetch(
+        `${app.url}/api/findings/${idOf("provider-wiring", "provider:codex")}/dismissed`,
+        { method: "PUT", headers: { "x-skill-atlas": "1" } },
+      );
+      check(answer.ok, "the dismissal from another tab");
+      await app.until(
+        async () => (await laneHeader("provider").getAttribute("aria-expanded")) === "false",
+        "the lane to fold once its error is gone",
+      );
+      await app.until(
+        async () => (await focusedStop(page)) === "lane:provider",
+        "focus to move from the folded row to its lane's header",
       );
 
-      // A check that fired three times is one header over three rows that start folded and do not repeat its title.
-      const header = (name: string) => page.getByRole("button", { name, exact: true });
-      const linkHeader = header("Warning: Not linked into Claude Code, 3 findings");
-      check((await linkHeader.getAttribute("aria-expanded")) === "false", "groups start folded");
-      const linkGroup = page.locator("li[data-finding-group]").filter({ has: linkHeader });
-      check(
-        (await page.locator("li[data-finding-group] [data-finding-open]").count()) === 0,
-        "all finding groups start with their rows folded",
-      );
-      await setTheme(page, "dark");
-      await shoot("overview-folded-dark");
-      await setTheme(page, "light");
-
-      await linkHeader.click();
-      check(
-        (await linkHeader.getAttribute("aria-expanded")) === "true" &&
-          (await linkGroup.locator("[data-finding-open]").count()) === 3,
-        "clicking a group header unfolds its three rows",
-      );
-      const rowsText = await linkGroup.locator("ul").innerText();
-      check(
-        !rowsText.includes("Not linked into Claude Code") &&
-          ["beta", "delta", "gamma-skill"].every((name) => rowsText.includes(name)),
-        `rows show their detail and node, not the title (${JSON.stringify(rowsText)})`,
-      );
-      check(
-        (await linkGroup
-          .getByRole("button", { name: /^Dismiss: Not linked into Claude Code: .+, beta$/ })
-          .count()) === 1,
-        "a row's Dismiss button keeps the full name",
-      );
-      await shoot("overview-light");
-      await setTheme(page, "dark");
-      await shoot("overview-dark");
-      await setTheme(page, "light");
-
-      // Stepping into a grouped finding and pressing Escape keeps the group open and returns focus.
-      const missing = (node: string) => idOf("claude-link-missing", node);
-      await linkGroup.locator(`[data-finding-open="${missing("skill:beta")}"]`).click();
-      await page.locator("aside #inspector-title").waitFor();
-      await page.keyboard.press("Escape");
-      await page.locator("aside #inspector-title").waitFor({ state: "detached" });
-      check(
-        (await linkHeader.getAttribute("aria-expanded")) === "true",
-        "an expanded group stays open after inspecting a finding and returning",
-      );
-      await focusOn(missing("skill:beta"), "return focus lands back on the grouped row");
-
-      // Reloading starts every group folded again.
-      await page.reload();
-      await card(page, "skill:alpha").waitFor();
-      check(
-        (await linkHeader.getAttribute("aria-expanded")) === "false",
-        "reloading resets finding groups back to folded",
-      );
-      await linkHeader.focus();
-      await page.keyboard.press("Enter");
-      await linkGroup.locator("[data-finding-open]").nth(2).waitFor();
-      await linkHeader.click();
-      check(
-        (await linkHeader.getAttribute("aria-expanded")) === "false" &&
-          (await linkGroup.locator("[data-finding-open]").count()) === 0,
-        "a header folds its rows back shut",
-      );
-      await linkHeader.press("Enter");
-      await linkGroup.locator("[data-finding-open]").nth(2).waitFor();
-
-      // The severity filters keep groups whole.
+      // Undo with the restored row filtered out lands on the filter that hides it.
       const filterGroup = page.getByRole("group", { name: "Show findings of" });
-      await filterGroup.getByRole("button", { name: /^Warnings/ }).click();
-      await linkHeader.waitFor();
+      await openLane(page, "mcp");
+      await page.getByRole("button", { name: /^Dismiss: No provider config registers it/ }).click();
+      const undo = page.locator(".toast").getByRole("button", { name: /^Undo/ });
+      await undo.waitFor();
+      await filterGroup.getByRole("button", { name: /^Errors/ }).click();
+      // Focus leaves the filter first, or the closing toast would hand it back there by itself.
+      await page.locator('[data-ledger-lane="note"]').click();
+      await undo.press("Enter");
+      await page.locator('[aria-label="Show findings of"] [aria-pressed="true"]:focus').waitFor();
       check(
-        (await list.locator(':scope > li:not([data-severity="warning"])').count()) === 0,
-        "the Warnings filter shows only warnings, groups intact",
+        (await page.evaluate("document.activeElement?.textContent"))
+          ?.toString()
+          .startsWith("Errors") === true,
+        "Undo of a filtered-out finding focuses the active filter",
       );
       await filterGroup.getByRole("button", { name: /^All/ }).click();
 
-      // Dismissing steps focus to the next row, inside a group and across its end.
-      await linkGroup
-        .getByRole("button", { name: /^Dismiss: Not linked into Claude Code: .+, beta$/ })
-        .click();
-      await focusOn(missing("skill:delta"), "focus on the next row in the group");
-      await header("Warning: Not linked into Claude Code, 2 findings").waitFor();
-      await page
-        .getByRole("button", { name: /^Dismiss: Not linked into Claude Code: .+, delta$/ })
-        .click();
-      await focusOn(missing("skill:gamma-skill"), "focus on the row left, now on its own");
+      // Two files with the same broken link on the same line read apart.
+      await openLane(page, "skill");
+      const links = page
+        .getByRole("list", { name: "delta", exact: true })
+        .locator("li", { hasText: "Link target does not exist" });
+      const sources = (await links.allInnerTexts()).map((text) => text.replaceAll("\n", ""));
       check(
-        (await header("Warning: Not linked into Claude Code, 1 finding").count()) === 0,
-        "a check left with one finding is a plain row",
+        sources.length === 2 &&
+          sources.some((text) => text.includes("one.md:3")) &&
+          sources.some((text) => text.includes("two.md:3")),
+        `rows name a source other than SKILL.md (${sources.join(" | ")})`,
       );
-      await page
-        .getByRole("button", { name: "Dismiss: Not linked into Claude Code, gamma-skill" })
-        .click();
-      await focusOn(idOf("invocation-mismatch", "skill:beta"), "focus on the next group's row");
-      const missingSkillHeader = header("Error: Points to a skill that does not exist, 2 findings");
-      check(
-        (await missingSkillHeader.getAttribute("aria-expanded")) === "false",
-        "unopened groups stay folded",
-      );
-      await missingSkillHeader.click();
-      await page
-        .getByRole("button", {
-          name: /^Dismiss: Points to a skill that does not exist: .+, alpha, SKILL\.md line 11$/,
-        })
-        .click();
-      await focusOn(
-        idOf("registry-stale-row", "doc:REGISTRY.md"),
-        "focus past the end of a group after its last row goes",
-      );
+      await settled(app, links.first());
+      await shoot("sources");
 
-      // Dismissed findings are grouped the same way (starting folded), and bringing one back keeps focus nearby.
-      await page.getByRole("button", { name: "Show 4 dismissed findings" }).click();
-      const dismissedList = page.getByRole("list", { name: "Dismissed findings" });
-      const dismissedHeader = header(
-        "Warning: Not linked into Claude Code (dismissed), 3 findings",
-      );
-      await dismissedHeader.waitFor();
-      check(
-        (await dismissedHeader.getAttribute("aria-expanded")) === "false" &&
-          (await dismissedList.locator("li[data-finding-group] [data-finding-open]").count()) === 0,
-        "dismissed groups start folded",
-      );
-      await settled(app, dismissedList);
-      await shoot("dismissed-light");
-      await dismissedHeader.click();
-      await dismissedList
-        .getByRole("button", { name: /^Bring back: Not linked into Claude Code: .+, delta$/ })
+      // A lane header at 200% text moves its counts to a second line, with nothing cut off.
+      await page
+        .getByRole("button", { name: /^Dismiss: Nothing points to this file/ })
+        .first()
         .click();
-      await focusOn(missing("skill:gamma-skill"), "focus on the next dismissed row");
-      await page.getByRole("button", { name: "Hide 3 dismissed findings" }).click();
+      const dismissedSwitch = page.getByRole("switch", { name: /^Show dismissed/ });
+      await dismissedSwitch.click();
+      const oneLine = await laneHeader("skill").boundingBox();
+      check((oneLine?.height ?? 99) <= 44, `one line at normal text (${oneLine?.height})`);
+      await page.setViewportSize({ width: 320, height: 844 });
+      await page.addStyleTag({ content: "html { font-size: 32px !important; }" });
+      await laneHeader("skill").scrollIntoViewIfNeeded();
+      const cut = (await page.evaluate(`(() => {
+        const aside = document.querySelector("aside");
+        const right = aside.getBoundingClientRect().left + aside.clientWidth;
+        const parts = aside.querySelectorAll("[data-ledger-lane] > button *, [data-ledger-lane] > div:not(.fold) *, [role=switch] *");
+        return [...parts].filter((part) => {
+          const box = part.getBoundingClientRect();
+          return box.width > 1 && (box.right > right + 0.5 || box.left < 0);
+        }).map((part) => part.outerHTML.slice(0, 80));
+      })()`)) as string[];
+      check(
+        cut.length === 0,
+        `no lane header is cut off at 320 px and 200% text (${cut.join(" ")})`,
+      );
+      for (const theme of ["light", "dark"] as const) {
+        await setTheme(page, theme);
+        await shoot(`text200-${theme}`);
+      }
+      await page.addStyleTag({ content: "html { font-size: 16px !important; }" });
+      await page.setViewportSize({ width: 1440, height: 900 });
 
-      // Undoing a Summary dismissal from the node's Findings tab focuses its collapsed group header.
-      const summaryNotesHeader = header("Note: Nothing points to this file, 3 findings");
-      await summaryNotesHeader.click();
+      // In a project, two skills of one name carry their folders.
+      await page.locator("[data-workspace-menu]").click();
+      await page.getByRole("menuitemradio", { name: /^app/ }).click();
+      await card(page, "skill:@app/alpha").waitFor();
+      await openLane(page, "skill");
+      for (const [id, name] of [
+        ["skill:alpha", "alpha (~/.agents/skills)"],
+        ["skill:@app/alpha", "alpha (app/.claude/skills)"],
+      ] as const) {
+        const item = page.locator(`[data-ledger-item="${id}"]`);
+        await item.waitFor();
+        check((await item.getAttribute("aria-label")) === name, `${id} is named ${name}`);
+        check(
+          (await page
+            .getByRole("button", { name: `Copy ${name} for chat`, exact: true })
+            .count()) === 1,
+          `one copy button for ${name}`,
+        );
+      }
+      check(
+        (await page.locator('[data-ledger-item="skill:beta"]').getAttribute("aria-label")) ===
+          "beta",
+        "a name used once stays short",
+      );
+      await settled(app, page.locator('[data-ledger-item="skill:@app/alpha"]'));
+      await shoot("same-name");
+    },
+  },
+  {
+    name: "grouped-findings",
+    isolated: async (app) => {
+      await app.start();
+    },
+    run: async (page, app, shoot) => {
+      await card(page, "skill:alpha").waitFor();
+      const atlas = await app.atlas();
+      const focusOn = async (id: string, what: string) => {
+        await app.until(async () => (await focusedStop(page)) === id, what);
+      };
+      const header = (name: string) => page.getByRole("button", { name, exact: true });
+
+      // Undoing a summary dismissal from the node's Findings tab focuses its collapsed group header.
+      await openLane(page, "skill");
       await page
         .getByRole("button", {
           name: /^Dismiss: Nothing points to this file: .+, alpha, references/,
         })
         .click();
-      await header("Note: Nothing points to this file, 2 findings").waitFor();
+      await page.getByRole("switch", { name: "Show dismissed (1)" }).waitFor();
 
       // In a node's panel, its own repeated check is grouped too and starts folded.
       await card(page, "skill:alpha").click();
@@ -3995,7 +4298,7 @@ const JOURNEYS: Journey[] = [
         async () => (await focusedStop(page)) !== null,
         "focus to step back to the errors and warnings",
       );
-      await page.getByRole("button", { name: "Show 3 dismissed findings" }).click();
+      await page.getByRole("button", { name: "Show 2 dismissed findings" }).click();
       const inspectorDismissedHeader = header(
         "Note: Nothing points to this file (dismissed), 2 findings",
       );
@@ -4054,7 +4357,7 @@ const JOURNEYS: Journey[] = [
       );
       await app.start();
     },
-    run: async (page, app) => {
+    run: async (page, app, shoot) => {
       await card(page, "skill:alpha").waitFor();
       const atlas = await app.atlas();
       check(atlas.damagedCopy === null, "old v1 state file loaded without being set aside");
@@ -4117,7 +4420,16 @@ const JOURNEYS: Journey[] = [
         .getByRole("button", { name: /^Dismiss:/ })
         .first()
         .waitFor();
+      await page.getByText("No errors or warnings. 1 note open.", { exact: true }).waitFor();
       await checkNoZeroCounts(page, "after last warning dismissed");
+      for (const theme of ["dark", "light"] as const) {
+        await setTheme(page, theme);
+        await shoot(`quiet-${theme}`);
+        await page.setViewportSize({ width: 390, height: 844 });
+        await shoot(`quiet-mobile-${theme}`);
+        await page.setViewportSize({ width: 1440, height: 900 });
+      }
+      await setTheme(page, "dark");
 
       // Dismiss the final note and verify dismissed findings stay reachable, including at 390 px.
       await page
@@ -4125,10 +4437,20 @@ const JOURNEYS: Journey[] = [
         .first()
         .click();
       await page.getByText("No open findings.").waitFor();
-      await page.getByRole("button", { name: /^Show \d+ dismissed findings$/ }).waitFor();
+      const dismissedSwitch = page.getByRole("switch", { name: /^Show dismissed \(\d+\)$/ });
+      await dismissedSwitch.waitFor();
+      check(
+        (await page.locator("[data-ledger-lane]").count()) === 5 &&
+          (await page.locator("[data-ledger-lane] button").count()) === 0 &&
+          (await page.locator("[data-ledger-lane]").getByText("Nothing open").count()) === 5,
+        "with nothing open, every lane is one quiet line with a tick, and the empty lane is gone",
+      );
       await checkNoZeroCounts(page, "with no open findings");
+      await shoot("clear-dark");
 
       await page.setViewportSize({ width: 390, height: 844 });
+      await dismissedSwitch.scrollIntoViewIfNeeded();
+      check(await dismissedSwitch.isVisible(), "the dismissed switch at 390 px");
       check(
         (await highlightButton.count()) === 0,
         "Highlight button stays hidden at 390 px when no problems remain",
@@ -4143,6 +4465,8 @@ const JOURNEYS: Journey[] = [
     },
     run: async (page, app) => {
       const dismiss = page.getByRole("button", { name: /^Dismiss: Registry lists a skill/ });
+      await card(page, "skill:alpha").waitFor();
+      await openLane(page, "doc");
       await dismiss.click();
       await dismiss.waitFor({ state: "detached" });
       await page.keyboard.press("Control+z");
@@ -4261,11 +4585,14 @@ const JOURNEYS: Journey[] = [
       await prefs.waitFor({ state: "detached" });
       await page.locator('[aria-label^="Theme:"]:focus').waitFor();
 
-      // Dedicated toolbar button, Search and the Theme menu open it too.
-      await page.locator('[aria-label="Preferences"]').click();
-      await prefs.waitFor();
-      await page.keyboard.press("Escape");
-      await prefs.waitFor({ state: "detached" });
+      // The summary header, the map toolbar, Search and the Theme menu open it too.
+      for (const place of ["aside", "[data-map-toolbar]"]) {
+        await page.locator(`${place} [aria-label="Preferences"]`).click();
+        await prefs.waitFor();
+        await page.keyboard.press("Escape");
+        await prefs.waitFor({ state: "detached" });
+        await page.locator(`${place} [aria-label="Preferences"]:focus`).waitFor();
+      }
       await page.keyboard.press("Control+k");
       const search = page.getByRole("dialog", { name: "Search" });
       await search.waitFor();

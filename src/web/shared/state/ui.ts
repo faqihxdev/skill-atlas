@@ -1,6 +1,7 @@
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
 import type { ProviderId, Severity } from "../../../shared/atlas.ts";
+import type { KindHue } from "../ui/Marks.tsx";
 import type { AtlasIndex } from "../utils/atlasIndex.ts";
 import {
   CHAT_DOCK_DEFAULT_WIDTH,
@@ -157,7 +158,6 @@ interface PersistedUi {
   recentIds: string[];
   panelWidth: number;
   showDismissed: boolean;
-  orientationDismissed: boolean;
   chatMode: ChatMode;
   chatDockedWidth: number;
   chatPanelSize: ChatPanelSize;
@@ -241,7 +241,6 @@ interface UiState {
   foldedGroups: string[];
   panelWidth: number;
   showDismissed: boolean;
-  orientationDismissed: boolean;
 
   /** Temporary width while toggled wide/narrow, kept separate from the owner's saved panelWidth. */
   panelWidthOverride: number | null;
@@ -292,6 +291,8 @@ interface UiState {
   inspectorScroll: { key: string; top: number } | null;
   /** Finding groups expanded during this session, by `${scope}|${group.key}`. */
   openFindingGroups: string[];
+  /** Summary lanes the owner folded, opened or worked in this session; the rest follow the default. */
+  ledgerLanes: Partial<Record<KindHue, boolean>>;
   /** Bumped to ask the graph to bring a node into view. */
   reveal: RevealRequest | null;
   /** Bumped to ask the graph to fit everything. */
@@ -328,7 +329,6 @@ interface UiState {
   /** Ends an eased width change, so the map can bring the selection back into view. */
   panelWidthSettled: () => void;
   setShowDismissed: (show: boolean) => void;
-  dismissOrientation: () => void;
   select: (
     id: string | null,
     options?: {
@@ -383,6 +383,7 @@ interface UiState {
   toggleFindingGroup: (id: string) => void;
   /** Ensures a finding group is expanded (idempotent), e.g. when locating a finding inside it. */
   openFindingGroup: (id: string) => void;
+  setLedgerLanes: (lanes: Partial<Record<KindHue, boolean>>) => void;
   requestFit: () => void;
   setTopChromeBottom: (px: number) => void;
   setHighlightCovered: (covered: boolean) => void;
@@ -571,7 +572,6 @@ export const useUi = create<UiState>()(
       foldedGroups: [],
       panelWidth: PANEL_DEFAULT,
       showDismissed: false,
-      orientationDismissed: false,
 
       panelWidthOverride: null,
       panelWidthAnimating: false,
@@ -603,6 +603,7 @@ export const useUi = create<UiState>()(
       summaryScroll: 0,
       inspectorScroll: null,
       openFindingGroups: [],
+      ledgerLanes: {},
       reveal: null,
       fitNonce: 0,
       resizeNonce: 0,
@@ -808,7 +809,6 @@ export const useUi = create<UiState>()(
         );
       },
       setShowDismissed: (showDismissed) => set({ showDismissed }),
-      dismissOrientation: () => set({ orientationDismissed: true }),
       select: (id, options) => {
         restoredFocusHref = null;
         const prev = get();
@@ -1163,6 +1163,8 @@ export const useUi = create<UiState>()(
             ? state
             : { openFindingGroups: [...state.openFindingGroups, id] },
         ),
+      setLedgerLanes: (lanes) =>
+        set((state) => ({ ledgerLanes: { ...state.ledgerLanes, ...lanes } })),
       requestFit: () => set((state) => ({ fitNonce: state.fitNonce + 1, ...foldedSheet(state) })),
       setTopChromeBottom: (topChromeBottomPx) => {
         if (get().topChromeBottomPx !== topChromeBottomPx) set({ topChromeBottomPx });
@@ -1185,7 +1187,6 @@ export const useUi = create<UiState>()(
         recentIds: state.recentIds.slice(0, MAX_RECENT),
         panelWidth: state.panelWidth,
         showDismissed: state.showDismissed,
-        orientationDismissed: state.orientationDismissed,
         chatMode: state.chatMode,
         chatDockedWidth: state.chatDockedWidth,
         chatPanelSize: state.chatPanelSize,
@@ -1229,7 +1230,6 @@ export const useUi = create<UiState>()(
           recentIds,
           panelWidth,
           showDismissed: raw.showDismissed === true,
-          orientationDismissed: raw.orientationDismissed === true,
           chatMode:
             raw.chatMode === "docked" || raw.chatMode === "floating" ? raw.chatMode : "docked",
           chatDockedWidth,
@@ -1263,9 +1263,6 @@ export const useUi = create<UiState>()(
             : {}),
           ...(typeof saved.showDismissed === "boolean"
             ? { showDismissed: saved.showDismissed }
-            : {}),
-          ...(typeof saved.orientationDismissed === "boolean"
-            ? { orientationDismissed: saved.orientationDismissed }
             : {}),
           ...(saved.chatMode === "docked" || saved.chatMode === "floating"
             ? { chatMode: saved.chatMode }

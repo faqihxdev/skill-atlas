@@ -62,6 +62,12 @@ const SEVERITY_COLOR: Record<Severity, string> = {
   info: "bg-mark",
 };
 
+const SEVERITY_OUTLINE: Record<Severity, string> = {
+  error: "border-signal-error",
+  warning: "border-signal-warning",
+  info: "border-mark",
+};
+
 export const SEVERITY_LABEL: Record<Severity, string> = {
   error: "Error",
   warning: "Warning",
@@ -87,15 +93,21 @@ export function CapLine({ line, children }: { line: string; children: ReactNode 
 /**
  * Errors are squares, warnings are diamonds, notes are dots, so they read without colour too.
  * `onCap` centres the mark on the capitals of text at that size and line height, as `CapLine` does.
+ * A hollow mark is a dismissed finding's.
  */
 export function SeverityMark({
   severity,
   className = "",
   onCap,
+  hollow = false,
+  silent = false,
 }: {
   severity: Severity;
   className?: string;
   onCap?: string;
+  hollow?: boolean;
+  /** Beside words that already name the severity. */
+  silent?: boolean;
 }) {
   const shape =
     severity === "error"
@@ -108,9 +120,9 @@ export function SeverityMark({
       <span
         aria-hidden
         data-severity-dot
-        className={`block size-2 ${shape} ${SEVERITY_COLOR[severity]}`}
+        className={`block size-2 ${shape} ${hollow ? `border-[1.5px] ${SEVERITY_OUTLINE[severity]}` : SEVERITY_COLOR[severity]}`}
       />
-      <span className="sr-only">{SEVERITY_LABEL[severity]}</span>
+      {silent ? null : <span className="sr-only">{SEVERITY_LABEL[severity]}</span>}
     </>
   );
   return onCap ? (

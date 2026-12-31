@@ -3,15 +3,17 @@ import { hasFiles, type Atlas, type Finding } from "../../../shared/atlas.ts";
 import { queryClient, setFindingDismissed } from "../api/queries.ts";
 import { useUi, type FindingFilter, type MapFocus } from "../state/ui.ts";
 import { buildIndex, countProblems, type AtlasIndex } from "../utils/atlasIndex.ts";
-import { findingGroupKey, orderedSummaryFindings } from "../utils/findingGroups.ts";
+import { findingGroupKey } from "../utils/findingGroups.ts";
 import {
   findingGroupSelector,
   findingSelector,
   focusAfterAtlas,
+  UNDO_FALLBACKS,
   focusInspector,
 } from "../utils/focus.ts";
+import { laneStop, orderedSummaryFindings } from "../utils/ledger.ts";
 import { IconButton } from "./Button.tsx";
-import { SeverityMark } from "./Marks.tsx";
+import { hueOf, SeverityMark } from "./Marks.tsx";
 import { Rich } from "./Rich.tsx";
 
 /** Remembers the index of the active finding so stepping after a dismissal keeps its place. */
@@ -26,11 +28,11 @@ function mapFocusSteppable(index: AtlasIndex, focus: MapFocus | null): boolean {
 /** Resolves the ordered finding list for stepping: summary order/filter, falling back to all open findings. */
 function steppingList(index: AtlasIndex, current: Finding | undefined): Finding[] {
   const filter = useUi.getState().findingFilter;
-  const filtered = orderedSummaryFindings(index.atlas.findings, filter);
+  const filtered = orderedSummaryFindings(index.nodes, index.atlas.findings, filter);
   if (!current || current.dismissed || filtered.some((item) => item.id === current.id)) {
     return filtered;
   }
-  return orderedSummaryFindings(index.atlas.findings, "all");
+  return orderedSummaryFindings(index.nodes, index.atlas.findings, "all");
 }
 
 const FILTER_LABEL: Record<FindingFilter, string> = {
@@ -120,18 +122,19 @@ export function dismissOpenFinding(index: AtlasIndex, finding: Finding): void {
     const afterDismiss = index.atlas.findings.map((item) =>
       item.id === finding.id ? { ...item, dismissed: true } : item,
     );
-    nextId = orderedSummaryFindings(afterDismiss, filter)[0]?.id ?? null;
+    nextId = orderedSummaryFindings(index.nodes, afterDismiss, filter)[0]?.id ?? null;
   }
 
-  const groupKey = findingGroupKey(finding);
+  const node = index.nodes.get(finding.nodeId);
+  const undoFocus = [
+    node ? findingGroupSelector(laneStop(hueOf(node))) : null,
+    findingGroupSelector(`node:${finding.nodeId}|${findingGroupKey(finding)}`),
+  ];
   void setFindingDismissed({
     findingId: finding.id,
     dismissed: true,
     title: finding.title,
-    undoFocus: [
-      findingGroupSelector(`open|${groupKey}`),
-      findingGroupSelector(`node:${finding.nodeId}|${groupKey}`),
-    ],
+    undoFocus,
     onApplied: () => {
       if (useUi.getState().openFindingId !== finding.id) return;
       const freshAtlas = queryClient.getQueryData<Atlas>(["atlas"]);
@@ -159,17 +162,10 @@ export function dismissOpenFinding(index: AtlasIndex, finding: Finding): void {
           return;
         }
       }
-      focusAfterAtlas(
-        [
-          findingSelector(finding.id),
-          findingGroupSelector(`open|${groupKey}`),
-          findingGroupSelector(`node:${finding.nodeId}|${groupKey}`),
-        ],
-        (atlas) => {
-          const item = atlas.findings.find((candidate) => candidate.id === finding.id);
-          return !item || !item.dismissed;
-        },
-      );
+      focusAfterAtlas([findingSelector(finding.id), ...undoFocus, ...UNDO_FALLBACKS], (atlas) => {
+        const item = atlas.findings.find((candidate) => candidate.id === finding.id);
+        return !item || !item.dismissed;
+      });
     },
   });
 }
@@ -181,9 +177,11 @@ export function dismissOpenFinding(index: AtlasIndex, finding: Finding): void {
 export function FindingStepperBar({ index, finding }: { index: AtlasIndex; finding: Finding }) {
   const filter = useUi((state) => state.findingFilter);
   const mapFocus = useUi((state) => state.mapFocus);
-  const filtered = orderedSummaryFindings(index.atlas.findings, filter);
+  const filtered = orderedSummaryFindings(index.nodes, index.atlas.findings, filter);
   const usingFiltered = finding.dismissed || filtered.some((item) => item.id === finding.id);
-  const list = usingFiltered ? filtered : orderedSummaryFindings(index.atlas.findings, "all");
+  const list = usingFiltered
+    ? filtered
+    : orderedSummaryFindings(index.nodes, index.atlas.findings, "all");
   if (list.length === 0) return null;
 
   const at = list.findIndex((item) => item.id === finding.id);
