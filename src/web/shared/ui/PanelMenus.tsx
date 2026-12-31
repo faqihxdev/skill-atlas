@@ -1,5 +1,5 @@
 import { Menu } from "@base-ui/react/menu";
-import { Check, Eye, Monitor, Moon, Settings2, Sun } from "lucide-react";
+import { Check, Eye, Moon, Settings2, Sun, SunMoon } from "lucide-react";
 import { useRef, useState, type ReactNode } from "react";
 import type { ProviderId } from "../../../shared/atlas.ts";
 import { useUi, type Theme } from "../state/ui.ts";
@@ -179,7 +179,7 @@ export function ThemeMenu() {
   const [initialTheme] = useState(theme);
   const [changed, setChanged] = useState(false);
   if (!changed && theme !== initialTheme) setChanged(true);
-  const ThemeIcon = theme === "system" ? Monitor : theme === "dark" ? Moon : Sun;
+  const ThemeIcon = theme === "system" ? SunMoon : theme === "dark" ? Moon : Sun;
   const label = `Theme: ${THEMES.find((item) => item.id === theme)?.label ?? ""}`;
 
   return (

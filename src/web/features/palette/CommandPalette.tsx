@@ -8,13 +8,13 @@ import {
   Maximize,
   MessageSquare,
   MessageSquareText,
-  Monitor,
   Moon,
   RefreshCw,
   Search,
   Settings2,
   Sparkles,
   Sun,
+  SunMoon,
   TriangleAlert,
   X,
 } from "lucide-react";
@@ -283,7 +283,7 @@ function buildItems(
       : chatOpen && chatMinimized
         ? `Resume ${chatName}`
         : `Open ${chatName}`;
-  const ThemeIcon = theme === "system" ? Monitor : theme === "dark" ? Moon : Sun;
+  const ThemeIcon = theme === "system" ? SunMoon : theme === "dark" ? Moon : Sun;
 
   const action = (
     id: string,
@@ -454,7 +454,7 @@ function buildItems(
   action(
     "theme-system",
     "Follow the system theme",
-    { icon: Monitor, hint: "Theme" },
+    { icon: SunMoon, hint: "Theme" },
     () => ui().setTheme("system"),
     { searchOnly: true },
   );
