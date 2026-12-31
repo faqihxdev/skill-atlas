@@ -549,3 +549,5 @@ export function registerOrganicLayout(mermaid: {
 export function organicRenderAttempts(): number {
   return renderAttempts;
 }
+
+export { placeEdgeLabels };
