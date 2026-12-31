@@ -60,6 +60,7 @@ import {
   AGENT_INSTALLS,
   CONNECTABLE_AGENTS,
   VERIFY_CONNECTION_PROMPT,
+  configFixPrompt,
   installSkillCommand,
   resolveAgentModel,
   setupPrompt,
@@ -248,7 +249,28 @@ function ConfigHealthStrip({
   );
 }
 
-/** Scrollable broken-config details, 2-step reset confirmation, and copyable backup path notice. */
+function isConfigBroken(view: ConfigView | undefined): boolean {
+  return view !== undefined && (view.status === "invalid" || view.status === "unsupported");
+}
+
+function ConfigLockedNote({ onReview }: { onReview: () => void }) {
+  return (
+    <div
+      data-config-locked-note
+      className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-hairline bg-canvas px-3 py-2 text-[0.78125rem] text-ink-secondary"
+    >
+      <span className="min-w-0 flex-1">
+        Saved settings are locked until <code className="font-mono">config.json</code> is repaired
+        or reset above.
+      </span>
+      <Button variant="ghost" className="shrink-0 px-2" onClick={onReview}>
+        Review
+      </Button>
+    </div>
+  );
+}
+
+/** Scrollable broken-config details, repair prompt, 2-step reset confirmation, and backup path notice. */
 function ConfigHealthCard({
   view,
   cardRef,
@@ -266,16 +288,21 @@ function ConfigHealthCard({
   const [resetting, setResetting] = useState(false);
   const [resetError, setResetError] = useState<string | null>(null);
   const confirmBoxRef = useRef<HTMLDivElement | null>(null);
-  const broken = view !== undefined && (view.status === "invalid" || view.status === "unsupported");
+  const resetBtnRef = useRef<HTMLButtonElement | null>(null);
+  const cancelBtnRef = useRef<HTMLButtonElement | null>(null);
+  const resetNoticeRef = useRef<HTMLDivElement | null>(null);
+  const broken = isConfigBroken(view);
 
   if (!broken || !view) {
     if (backupPath === null) return null;
     return (
       <div
+        ref={resetNoticeRef}
         id="prefs-config-health"
+        tabIndex={-1}
         role="status"
         data-config-reset-notice
-        className="flex items-start gap-2.5 border-b border-hairline bg-canvas px-5 py-3 text-[0.8125rem] leading-snug text-ink-secondary"
+        className="flex items-start gap-2.5 border-b border-hairline bg-canvas px-5 py-3 text-[0.8125rem] leading-snug text-ink-secondary outline-none"
       >
         <Check size={14} aria-hidden className="mt-[2px] shrink-0 text-ink-primary" />
         <div className="min-w-0 flex-1">
@@ -326,6 +353,15 @@ function ConfigHealthCard({
             ))}
           </ul>
         ) : null}
+        {view.file ? (
+          <div className="flex items-center gap-1.5 text-[0.75rem] text-ink-muted">
+            <PathText
+              path={view.file}
+              className="min-w-0 flex-1 text-[0.75rem] text-ink-secondary"
+            />
+            <CopyIconButton label="Copy config.json path" getText={() => view.file} />
+          </div>
+        ) : null}
         {newer ? (
           <p className="text-[0.78125rem] leading-snug text-ink-muted">
             Update Skill Atlas to keep these settings, or reset only if you want to start over with
@@ -342,10 +378,12 @@ function ConfigHealthCard({
             </p>
             <div className="flex flex-wrap gap-2">
               <Button
+                ref={cancelBtnRef}
                 variant="ghost"
                 onClick={() => {
                   setConfirming(false);
                   setResetError(null);
+                  requestAnimationFrame(() => resetBtnRef.current?.focus({ preventScroll: true }));
                 }}
               >
                 Cancel
@@ -365,6 +403,9 @@ function ConfigHealthCard({
                     }
                     setConfirming(false);
                     onResetComplete(result.damagedCopy);
+                    requestAnimationFrame(() =>
+                      resetNoticeRef.current?.focus({ preventScroll: true }),
+                    );
                   });
                 }}
               >
@@ -373,22 +414,35 @@ function ConfigHealthCard({
             </div>
           </div>
         ) : (
-          <Button
-            variant={newer ? "ghost" : "secondary"}
-            onClick={() => {
-              setConfirming(true);
-              requestAnimationFrame(() =>
-                confirmBoxRef.current?.scrollIntoView({
-                  block: "nearest",
-                  behavior: prefersReducedMotion() ? "auto" : "smooth",
-                }),
-              );
-            }}
-          >
-            Reset to defaults…
-          </Button>
+          <div className="flex flex-wrap items-center gap-2">
+            {!newer ? (
+              <CopyButton wrap variant="secondary" getText={() => configFixPrompt(view.file)}>
+                Copy fix prompt
+              </CopyButton>
+            ) : null}
+            <Button
+              ref={resetBtnRef}
+              variant="ghost"
+              onClick={() => {
+                setConfirming(true);
+                requestAnimationFrame(() => {
+                  confirmBoxRef.current?.scrollIntoView({
+                    block: "nearest",
+                    behavior: prefersReducedMotion() ? "auto" : "smooth",
+                  });
+                  cancelBtnRef.current?.focus({ preventScroll: true });
+                });
+              }}
+            >
+              Reset to defaults…
+            </Button>
+          </div>
         )}
-        {resetError ? <p className="text-[0.78125rem] text-ink-primary">{resetError}</p> : null}
+        {resetError ? (
+          <p role="alert" className="text-[0.78125rem] text-ink-primary">
+            {resetError}
+          </p>
+        ) : null}
       </div>
     </div>
   );
@@ -416,6 +470,8 @@ function ConnectAgents({ view }: { view: ConfigView | undefined }) {
   const [confirmReplace, setConfirmReplace] = useState<ConnectableProviderId | null>(null);
   const [skillsOpen, setSkillsOpen] = useState(false);
   const summaryBannerRef = useRef<HTMLDivElement | null>(null);
+  const replaceCancelRef = useRef<HTMLButtonElement | null>(null);
+  const replaceBtnRefs = useRef<Map<string, HTMLButtonElement | null>>(new Map());
   const file = view?.file ?? null;
   const isBusy = busyIds.size > 0;
 
@@ -477,96 +533,112 @@ function ConnectAgents({ view }: { view: ConfigView | undefined }) {
   const anyConnected = connectedCount > 0;
   const cli = connections.data?.cli ?? null;
 
+  const cliCard = desktop ? (
+    connections.isPending ? (
+      <p className="text-[0.8125rem] text-ink-muted">Checking CLI and agent setup…</p>
+    ) : !connections.data ? (
+      <div className="space-y-2">
+        <p role="alert" className="text-[0.8125rem] text-ink-primary">
+          Could not check CLI and connected agents.
+        </p>
+        <Button onClick={() => void connections.refetch()}>Try again</Button>
+      </div>
+    ) : cli ? (
+      <div
+        data-cli-path-card
+        className="space-y-1.5 rounded-lg border border-hairline bg-canvas px-3 py-2.5"
+      >
+        <div className="flex flex-wrap items-center justify-between gap-2.5">
+          <div className="flex min-w-0 flex-1 items-start gap-2.5">
+            <Terminal size={15} aria-hidden className="mt-[2px] shrink-0 text-ink-secondary" />
+            <div className="min-w-0 flex-1">
+              <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                <span className="text-[0.84375rem] font-medium text-ink-primary">
+                  Terminal command (<code className="font-mono text-[0.8125rem]">skill-atlas</code>)
+                </span>
+                <span className="text-[0.75rem] text-ink-muted">
+                  {cli.installed
+                    ? cli.onPath
+                      ? "Ready in terminals"
+                      : "Installed · open a new terminal"
+                    : "Not on PATH"}
+                </span>
+              </div>
+              <p className="mt-0.5 text-[0.75rem] leading-snug text-ink-muted">
+                Run <code className="font-mono">skill-atlas</code> from any terminal.
+              </p>
+            </div>
+          </div>
+          <Button
+            variant={cli.installed ? "ghost" : "secondary"}
+            aria-disabled={isBusy}
+            onClick={() => void runAction("cli", () => setDesktopCliInPath(!cli.installed))}
+          >
+            {busyIds.has("cli")
+              ? cli.installed
+                ? "Removing…"
+                : "Adding…"
+              : cli.installed
+                ? "Remove from PATH"
+                : "Add to PATH"}
+          </Button>
+        </div>
+        {rowErrors["cli"] ? (
+          <p
+            role="alert"
+            data-connect-error
+            className="pl-6 text-[0.78125rem] leading-snug text-ink-primary"
+          >
+            {rowErrors["cli"]}
+          </p>
+        ) : null}
+      </div>
+    ) : null
+  ) : null;
+
+  const promptCard = (
+    <div
+      data-agent-prompt-card
+      className="space-y-2 rounded-lg border border-hairline bg-canvas px-3 py-2.5"
+    >
+      <div className="space-y-0.5">
+        <p className="text-[0.84375rem] font-medium text-ink-primary">
+          One-time setup with an external agent
+        </p>
+        <p className="text-[0.75rem] leading-snug text-ink-muted">
+          Paste into Claude Code, Codex, or Cursor to inspect or tune your Skill Atlas config once
+          without installing any skill files.
+        </p>
+      </div>
+      <div className="flex flex-wrap items-center gap-2">
+        <CopyButton wrap getText={() => setupPrompt(file)}>
+          Copy setup prompt
+        </CopyButton>
+        {file ? (
+          <CopyButton wrap getText={() => file}>
+            Copy config.json path
+          </CopyButton>
+        ) : null}
+      </div>
+    </div>
+  );
+
+  // Surface Add to PATH ahead of agent prompts when the CLI is not yet on PATH.
+  const cliFirst = desktop !== null && cli !== null && !cli.installed;
+
   return (
     <>
-      <div
-        data-agent-prompt-card
-        className="space-y-2 rounded-lg border border-hairline bg-canvas px-3 py-2.5"
-      >
-        <div className="space-y-0.5">
-          <p className="text-[0.84375rem] font-medium text-ink-primary">
-            One-time setup with an external agent
-          </p>
-          <p className="text-[0.75rem] leading-snug text-ink-muted">
-            Paste into Claude Code, Codex, or Cursor to inspect or tune your Skill Atlas config once
-            without installing any skill files.
-          </p>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <CopyButton wrap getText={() => setupPrompt(file)}>
-            Copy setup prompt
-          </CopyButton>
-          {file ? (
-            <CopyButton wrap getText={() => file}>
-              Copy config.json path
-            </CopyButton>
-          ) : null}
-        </div>
-      </div>
-
-      {desktop ? (
-        connections.isPending ? (
-          <p className="text-[0.8125rem] text-ink-muted">Checking CLI and agent setup…</p>
-        ) : !connections.data ? (
-          <div className="space-y-2">
-            <p role="alert" className="text-[0.8125rem] text-ink-primary">
-              Could not check CLI and connected agents.
-            </p>
-            <Button onClick={() => void connections.refetch()}>Try again</Button>
-          </div>
-        ) : cli ? (
-          <div
-            data-cli-path-card
-            className="space-y-1.5 rounded-lg border border-hairline bg-canvas px-3 py-2.5"
-          >
-            <div className="flex flex-wrap items-center justify-between gap-2.5">
-              <div className="flex min-w-0 flex-1 items-start gap-2.5">
-                <Terminal size={15} aria-hidden className="mt-[2px] shrink-0 text-ink-secondary" />
-                <div className="min-w-0 flex-1">
-                  <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
-                    <span className="text-[0.84375rem] font-medium text-ink-primary">
-                      Terminal command (
-                      <code className="font-mono text-[0.8125rem]">skill-atlas</code>)
-                    </span>
-                    <span className="text-[0.75rem] text-ink-muted">
-                      {cli.installed
-                        ? cli.onPath
-                          ? "Ready in terminals"
-                          : "Installed · open a new terminal"
-                        : "Not on PATH"}
-                    </span>
-                  </div>
-                  <p className="mt-0.5 text-[0.75rem] leading-snug text-ink-muted">
-                    Run <code className="font-mono">skill-atlas</code> from any terminal.
-                  </p>
-                </div>
-              </div>
-              <Button
-                variant={cli.installed ? "ghost" : "secondary"}
-                aria-disabled={isBusy}
-                onClick={() => void runAction("cli", () => setDesktopCliInPath(!cli.installed))}
-              >
-                {busyIds.has("cli")
-                  ? cli.installed
-                    ? "Removing…"
-                    : "Adding…"
-                  : cli.installed
-                    ? "Remove from PATH"
-                    : "Add to PATH"}
-              </Button>
-            </div>
-            {rowErrors["cli"] ? (
-              <p
-                role="alert"
-                data-connect-error
-                className="pl-6 text-[0.78125rem] leading-snug text-ink-primary"
-              >
-                {rowErrors["cli"]}
-              </p>
-            ) : null}
-          </div>
-        ) : null
-      ) : null}
+      {cliFirst ? (
+        <>
+          {cliCard}
+          {promptCard}
+        </>
+      ) : (
+        <>
+          {promptCard}
+          {cliCard}
+        </>
+      )}
 
       <div>
         <button
@@ -694,9 +766,18 @@ function ConnectAgents({ view }: { view: ConfigView | undefined }) {
                                 />
                                 {!replacing ? (
                                   <Button
+                                    ref={(el) => {
+                                      if (el) replaceBtnRefs.current.set(meta.id, el);
+                                      else replaceBtnRefs.current.delete(meta.id);
+                                    }}
                                     variant="secondary"
                                     aria-disabled={isBusy}
-                                    onClick={() => setConfirmReplace(meta.id)}
+                                    onClick={() => {
+                                      setConfirmReplace(meta.id);
+                                      requestAnimationFrame(() =>
+                                        replaceCancelRef.current?.focus({ preventScroll: true }),
+                                      );
+                                    }}
                                   >
                                     Replace with ours…
                                   </Button>
@@ -729,19 +810,32 @@ function ConnectAgents({ view }: { view: ConfigView | undefined }) {
                             </p>
                             <div className="flex flex-wrap items-center gap-2">
                               <Button
+                                ref={replaceCancelRef}
+                                variant="ghost"
+                                onClick={() => {
+                                  setConfirmReplace(null);
+                                  requestAnimationFrame(() =>
+                                    replaceBtnRefs.current
+                                      .get(meta.id)
+                                      ?.focus({ preventScroll: true }),
+                                  );
+                                }}
+                              >
+                                Cancel
+                              </Button>
+                              <Button
                                 variant="primary"
                                 aria-disabled={isBusy}
                                 onClick={() => {
                                   setConfirmReplace(null);
-                                  void runAction(meta.id, () =>
-                                    connectDesktopAgent(meta.id, meta.label, true),
+                                  void runAction(
+                                    meta.id,
+                                    () => connectDesktopAgent(meta.id, meta.label, true),
+                                    true,
                                   );
                                 }}
                               >
                                 {rowBusy ? "Replacing…" : "Confirm replace"}
-                              </Button>
-                              <Button variant="ghost" onClick={() => setConfirmReplace(null)}>
-                                Cancel
                               </Button>
                             </div>
                           </div>
@@ -761,13 +855,30 @@ function ConnectAgents({ view }: { view: ConfigView | undefined }) {
                 </ul>
 
                 {anyConnected ? (
-                  <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-hairline bg-canvas px-3 py-2 text-[0.8125rem] text-ink-secondary">
-                    <span className="min-w-0 flex-1 leading-snug">
-                      Restart your agent, then ask:
-                    </span>
-                    <CopyButton wrap getText={() => VERIFY_CONNECTION_PROMPT}>
-                      {VERIFY_CONNECTION_PROMPT}
-                    </CopyButton>
+                  <div className="space-y-1.5 rounded-lg border border-hairline bg-canvas px-3 py-2 text-[0.8125rem] text-ink-secondary">
+                    {cli && !cli.installed ? (
+                      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-hairline pb-1.5">
+                        <span className="min-w-0 flex-1 leading-snug text-ink-primary">
+                          Add <code className="font-mono">skill-atlas</code> to PATH first so your
+                          agent can run it.
+                        </span>
+                        <Button
+                          variant="secondary"
+                          aria-disabled={isBusy}
+                          onClick={() => void runAction("cli", () => setDesktopCliInPath(true))}
+                        >
+                          {busyIds.has("cli") ? "Adding…" : "Add to PATH"}
+                        </Button>
+                      </div>
+                    ) : null}
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="min-w-0 flex-1 leading-snug">
+                        Restart your agent, then ask:
+                      </span>
+                      <CopyButton wrap getText={() => VERIFY_CONNECTION_PROMPT}>
+                        {VERIFY_CONNECTION_PROMPT}
+                      </CopyButton>
+                    </div>
                   </div>
                 ) : null}
               </>
@@ -799,7 +910,15 @@ function cliPathPlaceholder(id: AgentBackendId): string {
     : `C:\\Tools\\${bin}.exe`;
 }
 
-function ChatAgent({ view }: { view: ConfigView | undefined }) {
+function ChatAgent({
+  view,
+  configBroken,
+  onReviewConfig,
+}: {
+  view: ConfigView | undefined;
+  configBroken: boolean;
+  onReviewConfig: () => void;
+}) {
   const backends = useBackendsQuery();
   const chosen = useChatAgent((state) => state.backend);
   const chosenModel = useChatAgent((state) => state.model);
@@ -822,18 +941,42 @@ function ChatAgent({ view }: { view: ConfigView | undefined }) {
   const unsupported = list.filter((item) => item.installed && !item.supported);
   const unsupportedIds = new Set(unsupported.map((item) => item.id));
   const missing = list.filter((item) => !item.installed);
-  const rawActive = chosen ?? backends.data?.active.backend ?? null;
-  // Never show a Model dropdown unless a supported agent is actually active.
-  const active = installed.some((item) => item.id === rawActive) ? rawActive : null;
+  // Preferences always edits and displays the saved config default, never an unsaved Chat session pick.
+  const rawSaved = view?.config.chat?.backend ?? backends.data?.active.backend ?? null;
+  const active = installed.find((item) => item.id === rawSaved)?.id ?? null;
   const models = useModelsQuery(active);
   const savedModel =
-    !chosen && (!view?.config.chat?.backend || view.config.chat.backend === active)
+    !view?.config.chat?.backend || view.config.chat.backend === active
       ? (view?.config.chat?.model ?? null)
       : null;
-  const activeModel = chosen ? chosenModel : savedModel;
+  const chosenModels = useModelsQuery(chosen && chosen !== active ? chosen : null);
+  const savedResolved =
+    active && models.data
+      ? resolveAgentModel(
+          active,
+          models.data.models,
+          savedModel,
+          savedModel ? null : (models.data.default ?? backends.data?.active.model ?? null),
+        )
+      : null;
+  const sessionModelList =
+    chosen === active ? (models.data?.models ?? []) : (chosenModels.data?.models ?? []);
+  const sessionDefault =
+    chosen === active ? (models.data?.default ?? null) : (chosenModels.data?.default ?? null);
+  const sessionResolved = chosen
+    ? resolveAgentModel(chosen, sessionModelList, chosenModel, sessionDefault)
+    : null;
+  const hasSessionOverride =
+    chosen !== null &&
+    installed.some((item) => item.id === chosen) &&
+    (chosen !== active ||
+      (savedResolved !== null &&
+        sessionResolved !== null &&
+        sessionResolved.selectedId !== savedResolved.selectedId));
   const visibleSaveError = saveError && saveError.etag === view?.etag ? saveError : null;
 
   const pick = async (backend: AgentBackendId, nextModel: string | null) => {
+    if (configBroken) return;
     const prevChosen = chosen;
     const prevChosenModel = chosenModel;
     setSaveError(null);
@@ -852,6 +995,7 @@ function ChatAgent({ view }: { view: ConfigView | undefined }) {
 
   return (
     <>
+      {configBroken ? <ConfigLockedNote onReview={onReviewConfig} /> : null}
       {backends.isPending ? (
         <p className="text-[0.8125rem] text-ink-muted">Looking for agent CLIs…</p>
       ) : installed.length === 0 ? (
@@ -966,22 +1110,26 @@ function ChatAgent({ view }: { view: ConfigView | undefined }) {
       ) : (
         <RadioGroup
           aria-label="Chat agent"
+          disabled={configBroken}
           value={active ?? ""}
           onValueChange={(next) => {
             const backend = String(next) as AgentBackendId;
             if (backend !== active) void pick(backend, null);
           }}
-          className="space-y-0.5"
+          className={`space-y-0.5 ${configBroken ? "opacity-60" : ""}`}
         >
           {installed.map((item) => (
             <label
               key={item.id}
               htmlFor={`prefs-chat-agent-${item.id}`}
-              className="group pressable flex min-h-[44px] w-full cursor-pointer items-center gap-2.5 rounded-md px-2 py-1.5 hover:bg-surface-elevated"
+              className={`group pressable flex min-h-[44px] w-full items-center gap-2.5 rounded-md px-2 py-1.5 ${
+                configBroken ? "cursor-not-allowed" : "cursor-pointer hover:bg-surface-elevated"
+              }`}
             >
               <Radio.Root
                 id={`prefs-chat-agent-${item.id}`}
                 value={item.id}
+                disabled={configBroken}
                 className="group inline-flex items-center justify-center rounded-full outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink-primary"
               >
                 <RadioMark />
@@ -1043,38 +1191,53 @@ function ChatAgent({ view }: { view: ConfigView | undefined }) {
           <span className="min-w-0 flex-1">
             Could not save Chat agent: {visibleSaveError.message}
           </span>
-          <Button onClick={() => void pick(visibleSaveError.backend, visibleSaveError.model)}>
-            Retry
+          {!configBroken ? (
+            <Button onClick={() => void pick(visibleSaveError.backend, visibleSaveError.model)}>
+              Retry
+            </Button>
+          ) : null}
+        </div>
+      ) : null}
+      {active && models.data && models.data.models.length > 0 && savedResolved ? (
+        <label className={`${ROW} text-[0.8125rem] text-ink-secondary`}>
+          <span className="w-14 shrink-0">Model</span>
+          <select
+            disabled={configBroken}
+            value={savedResolved.selectedId}
+            className="min-h-[min(2rem,40px)] min-w-0 flex-1 rounded-md border border-control-edge bg-canvas px-2 text-[0.8125rem] text-ink-primary outline-none focus:border-ink-primary disabled:cursor-not-allowed disabled:opacity-50 touch:min-h-[44px]"
+            onChange={(event) => void pick(active, event.target.value || null)}
+          >
+            {savedResolved.selectedId === "" ? <option value="">Default</option> : null}
+            {savedResolved.options.map((option) => (
+              <option key={option.id} value={option.id}>
+                {option.label}
+              </option>
+            ))}
+          </select>
+        </label>
+      ) : null}
+      {hasSessionOverride && chosen ? (
+        <div
+          data-chat-session-override
+          className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-hairline bg-canvas px-3 py-2 text-[0.78125rem] text-ink-secondary"
+        >
+          <span className="min-w-0 flex-1">
+            Current chat uses{" "}
+            <strong className="font-medium text-ink-primary">
+              {AGENT_SHORT_NAME[chosen]}
+              {sessionResolved?.label ? ` · ${sessionResolved.label}` : ""}
+            </strong>{" "}
+            for this session only.
+          </span>
+          <Button
+            variant="secondary"
+            disabled={configBroken}
+            onClick={() => void pick(chosen, chosenModel)}
+          >
+            Save as default
           </Button>
         </div>
       ) : null}
-      {active && models.data && models.data.models.length > 0
-        ? (() => {
-            const resolved = resolveAgentModel(
-              active,
-              models.data.models,
-              activeModel,
-              activeModel ? null : (models.data.default ?? backends.data?.active.model ?? null),
-            );
-            return (
-              <label className={`${ROW} text-[0.8125rem] text-ink-secondary`}>
-                <span className="w-14 shrink-0">Model</span>
-                <select
-                  value={resolved.selectedId}
-                  className="min-h-[min(2rem,40px)] min-w-0 flex-1 rounded-md border border-control-edge bg-canvas px-2 text-[0.8125rem] text-ink-primary outline-none focus:border-ink-primary touch:min-h-[44px]"
-                  onChange={(event) => void pick(active, event.target.value || null)}
-                >
-                  {resolved.selectedId === "" ? <option value="">Default</option> : null}
-                  {resolved.options.map((option) => (
-                    <option key={option.id} value={option.id}>
-                      {option.label}
-                    </option>
-                  ))}
-                </select>
-              </label>
-            );
-          })()
-        : null}
       <div className="flex flex-wrap items-center gap-2">
         <button
           type="button"
@@ -1131,8 +1294,9 @@ function ChatAgent({ view }: { view: ConfigView | undefined }) {
           <div className="flex flex-wrap gap-1.5">
             <select
               aria-label="Agent"
+              disabled={configBroken}
               value={customFor}
-              className="min-h-[min(2rem,40px)] rounded-md border border-control-edge bg-canvas px-2 text-[0.8125rem] text-ink-primary outline-none focus:border-ink-primary touch:min-h-[44px]"
+              className="min-h-[min(2rem,40px)] rounded-md border border-control-edge bg-canvas px-2 text-[0.8125rem] text-ink-primary outline-none focus:border-ink-primary disabled:cursor-not-allowed disabled:opacity-50 touch:min-h-[44px]"
               onChange={(event) => setCustomFor(event.target.value as AgentBackendId)}
             >
               {AGENT_INSTALLS.map((item) => (
@@ -1145,12 +1309,13 @@ function ChatAgent({ view }: { view: ConfigView | undefined }) {
               type="text"
               aria-label="Path of the CLI program"
               spellCheck={false}
+              disabled={configBroken}
               value={customPath}
               placeholder={cliPathPlaceholder(customFor)}
-              className="min-h-[min(2rem,40px)] min-w-0 flex-1 basis-40 rounded-md border border-control-edge bg-canvas px-2.5 font-mono text-[0.8125rem] text-ink-primary outline-none placeholder:font-sans placeholder:text-ink-muted focus:border-ink-primary touch:min-h-[44px]"
+              className="min-h-[min(2rem,40px)] min-w-0 flex-1 basis-40 rounded-md border border-control-edge bg-canvas px-2.5 font-mono text-[0.8125rem] text-ink-primary outline-none placeholder:font-sans placeholder:text-ink-muted focus:border-ink-primary disabled:cursor-not-allowed disabled:opacity-50 touch:min-h-[44px]"
               onChange={(event) => setCustomPath(event.target.value)}
             />
-            <Button type="submit" variant="primary">
+            <Button type="submit" variant="primary" disabled={configBroken}>
               Save
             </Button>
           </div>
@@ -1171,6 +1336,7 @@ function ChatAgent({ view }: { view: ConfigView | undefined }) {
                   <IconButton
                     label={`Forget the ${id} path`}
                     size="sm"
+                    disabled={configBroken}
                     onClick={() => void saveCliPath(id as AgentBackendId, null)}
                   >
                     <X size={13} aria-hidden />
@@ -1185,7 +1351,17 @@ function ChatAgent({ view }: { view: ConfigView | undefined }) {
   );
 }
 
-function Workspaces({ index, view }: { index: AtlasIndex; view: ConfigView | undefined }) {
+function Workspaces({
+  index,
+  view,
+  configBroken,
+  onReviewConfig,
+}: {
+  index: AtlasIndex;
+  view: ConfigView | undefined;
+  configBroken: boolean;
+  onReviewConfig: () => void;
+}) {
   const active = useWorkspace((state) => state.active);
   const [removeError, setRemoveError] = useState<{
     etag: string | undefined;
@@ -1217,6 +1393,7 @@ function Workspaces({ index, view }: { index: AtlasIndex; view: ConfigView | und
   const visibleRemoveError = removeError && removeError.etag === view?.etag ? removeError : null;
 
   const remove = async (id: string, name: string) => {
+    if (configBroken) return;
     setRemoveError(null);
     if (active === id) leaveWorkspace();
     const refusal = await saveConfig(
@@ -1240,6 +1417,7 @@ function Workspaces({ index, view }: { index: AtlasIndex; view: ConfigView | und
 
   return (
     <>
+      {configBroken ? <ConfigLockedNote onReview={onReviewConfig} /> : null}
       <RadioGroup
         aria-label="Active workspace"
         value={currentValue}
@@ -1282,6 +1460,7 @@ function Workspaces({ index, view }: { index: AtlasIndex; view: ConfigView | und
               <IconButton
                 label={`Remove ${choice.name}`}
                 size="sm"
+                disabled={configBroken}
                 onClick={() => void remove(choice.id, choice.name)}
               >
                 <X size={14} aria-hidden />
@@ -1297,9 +1476,11 @@ function Workspaces({ index, view }: { index: AtlasIndex; view: ConfigView | und
           className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-edge bg-canvas px-3 py-2 text-[0.78125rem] text-ink-primary"
         >
           <span className="min-w-0 flex-1">{visibleRemoveError.message}</span>
-          <Button onClick={() => void remove(visibleRemoveError.id, visibleRemoveError.name)}>
-            Retry
-          </Button>
+          {!configBroken ? (
+            <Button onClick={() => void remove(visibleRemoveError.id, visibleRemoveError.name)}>
+              Retry
+            </Button>
+          ) : null}
         </div>
       ) : null}
       <PathField
@@ -1307,12 +1488,18 @@ function Workspaces({ index, view }: { index: AtlasIndex; view: ConfigView | und
         label="Add project folder"
         placeholder="~/Projects/my-app"
         action="Add"
+        disabled={configBroken}
         hint={(probe) =>
           probe.kind === "project" || probe.markers.length > 0 ? "Adds a project workspace" : null
         }
         mismatchHint={(probe) =>
           probe.kind === "skills-folder"
-            ? "This looks like a skill folder. Add it under Skill folders below."
+            ? "This looks like a skill folder. Add it on the Folders tab."
+            : null
+        }
+        mismatchAction={(probe) =>
+          probe.kind === "skills-folder"
+            ? { label: "Add to Folders", run: (path) => addSkillFolder(path) }
             : null
         }
         acceptSuggestion={(kind) => kind === "project"}
@@ -1325,10 +1512,14 @@ function Workspaces({ index, view }: { index: AtlasIndex; view: ConfigView | und
 function Looks({
   index,
   view,
+  configBroken,
+  onReviewConfig,
   initiallyLookedOpen,
 }: {
   index: AtlasIndex;
   view: ConfigView | undefined;
+  configBroken: boolean;
+  onReviewConfig: () => void;
   initiallyLookedOpen: boolean;
 }) {
   const [looking, setLooking] = useState(initiallyLookedOpen);
@@ -1346,6 +1537,7 @@ function Looks({
   const visibleRemoveError = removeError && removeError.etag === view?.etag ? removeError : null;
 
   const removeRoot = async (entry: string, label: string) => {
+    if (configBroken) return;
     setRemoveError(null);
     const refusal = await saveConfig(
       ({ roots }) => ({
@@ -1360,6 +1552,7 @@ function Looks({
 
   return (
     <>
+      {configBroken ? <ConfigLockedNote onReview={onReviewConfig} /> : null}
       {roots.length > 0 ? (
         <ul aria-label="Skill folders" className="divide-y divide-hairline">
           {roots.map((root) => {
@@ -1376,6 +1569,7 @@ function Looks({
                   <IconButton
                     label={`Remove ${root.label}`}
                     size="sm"
+                    disabled={configBroken}
                     onClick={() => void removeRoot(entry, root.label)}
                   >
                     <X size={13} aria-hidden />
@@ -1398,10 +1592,19 @@ function Looks({
         label="Add a skill folder"
         placeholder="~/dotfiles/skills"
         action="Add"
+        disabled={configBroken}
         hint={(probe) => (probe.skills > 0 ? "Adds a skill folder" : null)}
         mismatchHint={(probe) =>
           probe.kind === "project"
-            ? "This looks like a project workspace. Add it under Projects above."
+            ? "This looks like a project workspace. Add it on the Projects tab."
+            : null
+        }
+        mismatchAction={(probe) =>
+          probe.kind === "project"
+            ? {
+                label: "Add to Projects",
+                run: (path) => addWorkspace(path, (id) => switchWorkspace(id)),
+              }
             : null
         }
         onAdd={(path) => addSkillFolder(path)}
@@ -1431,20 +1634,17 @@ function Looks({
 function Checks({
   index,
   view,
-  initiallyOpen,
+  configBroken,
+  onReviewConfig,
 }: {
   index: AtlasIndex;
   view: ConfigView | undefined;
-  initiallyOpen: boolean;
+  configBroken: boolean;
+  onReviewConfig: () => void;
 }) {
-  const [expanded, setExpanded] = useState(initiallyOpen);
-  const [prevInit, setPrevInit] = useState(initiallyOpen);
-  if (initiallyOpen !== prevInit) {
-    setPrevInit(initiallyOpen);
-    if (initiallyOpen) setExpanded(true);
-  }
   const [toggleError, setToggleError] = useState<{
     etag: string | undefined;
+    ruleId: string;
     message: string;
   } | null>(null);
   if (!view) return <p className="text-[0.8125rem] text-ink-muted">Reading…</p>;
@@ -1465,99 +1665,88 @@ function Checks({
 
   return (
     <>
-      <button
-        type="button"
-        data-checks-toggle
-        aria-expanded={expanded}
-        aria-controls="prefs-optional-checks-list"
-        className="pressable flex min-h-[44px] w-full items-center justify-between gap-2 rounded-lg border border-hairline bg-canvas px-3 py-2 text-left text-[0.8125rem] hover:border-control-edge"
-        onClick={() => setExpanded(!expanded)}
-      >
-        <span className="flex items-center gap-1.5 font-medium text-ink-primary">
-          <ChevronRight
-            size={14}
-            aria-hidden
-            className={`transition-transform duration-(--dur-mid) ease-out-soft ${expanded ? "rotate-90" : ""}`}
-          />
-          {expanded ? "Hide optional checks" : "Customize optional checks"}
-        </span>
-        <span className="text-[0.75rem] text-ink-muted tabular-nums">
-          {enabledCount} of {rules.length} on
-        </span>
-      </button>
-      {visibleToggleError ? (
-        <p role="alert" className="text-[0.78125rem] text-ink-primary">
-          {visibleToggleError.message}
-        </p>
-      ) : null}
-      <Fold open={expanded} id="prefs-optional-checks-list">
-        <div className="space-y-3 pt-2">
-          {[...grouped.entries()].map(([groupTitle, groupRules]) => (
-            <div key={groupTitle} className="space-y-0.5">
-              <h4 className="px-1 text-[0.75rem] font-medium text-ink-muted">{groupTitle}</h4>
-              <ul className="space-y-0.5">
-                {groupRules.map((rule) => {
-                  const on = !disabled.includes(rule.id);
-                  const count = open(rule.id);
-                  const labelId = `prefs-rule-${rule.id}`;
-                  return (
-                    <li key={rule.id}>
-                      <label
-                        htmlFor={`prefs-rule-switch-${rule.id}`}
-                        className="flex min-h-[44px] cursor-pointer items-center gap-2.5 rounded-md px-1.5 py-1.5 hover:bg-surface-elevated"
+      {configBroken ? <ConfigLockedNote onReview={onReviewConfig} /> : null}
+      <p className="text-[0.78125rem] text-ink-muted tabular-nums">
+        {enabledCount} of {rules.length} optional checks on
+      </p>
+      <div id="prefs-optional-checks-list" className="space-y-3">
+        {[...grouped.entries()].map(([groupTitle, groupRules]) => (
+          <div key={groupTitle} className="space-y-0.5">
+            <h4 className="px-1 text-[0.75rem] font-medium text-ink-muted">{groupTitle}</h4>
+            <ul className="space-y-0.5">
+              {groupRules.map((rule) => {
+                const on = !disabled.includes(rule.id);
+                const count = open(rule.id);
+                const labelId = `prefs-rule-${rule.id}`;
+                return (
+                  <li key={rule.id}>
+                    <label
+                      htmlFor={`prefs-rule-switch-${rule.id}`}
+                      className={`flex min-h-[44px] items-center gap-2.5 rounded-md px-1.5 py-1.5 ${
+                        configBroken
+                          ? "cursor-not-allowed opacity-60"
+                          : "cursor-pointer hover:bg-surface-elevated"
+                      }`}
+                    >
+                      <ToggleSwitch
+                        id={`prefs-rule-switch-${rule.id}`}
+                        checked={on}
+                        disabled={configBroken}
+                        labelledBy={labelId}
+                        dataAttr={{ "data-rule-switch": rule.id }}
+                        onCheckedChange={(next) => {
+                          if (configBroken) return;
+                          setToggleError(null);
+                          void saveConfig(
+                            ({ audit }) => {
+                              const others = (audit?.disabledRules ?? []).filter(
+                                (id) => id !== rule.id,
+                              );
+                              return {
+                                audit: { disabledRules: next ? others : [...others, rule.id] },
+                              };
+                            },
+                            next
+                              ? `${rule.id} check on`
+                              : `${rule.id} check off${count > 0 ? ` · ${count} hidden` : ""}`,
+                          ).then((refusal) => {
+                            if (refusal) {
+                              setToggleError({
+                                etag: view.etag,
+                                ruleId: rule.id,
+                                message: `Could not update ${rule.id}: ${refusal.error}`,
+                              });
+                            }
+                          });
+                        }}
+                      />
+                      <span
+                        id={labelId}
+                        className="min-w-0 flex-1 text-[0.8125rem] leading-snug text-ink-primary"
                       >
-                        <ToggleSwitch
-                          id={`prefs-rule-switch-${rule.id}`}
-                          checked={on}
-                          labelledBy={labelId}
-                          dataAttr={{ "data-rule-switch": rule.id }}
-                          onCheckedChange={(next) => {
-                            setToggleError(null);
-                            void saveConfig(
-                              ({ audit }) => {
-                                const others = (audit?.disabledRules ?? []).filter(
-                                  (id) => id !== rule.id,
-                                );
-                                return {
-                                  audit: { disabledRules: next ? others : [...others, rule.id] },
-                                };
-                              },
-                              next
-                                ? `${rule.id} check on`
-                                : `${rule.id} check off${count > 0 ? ` · ${count} hidden` : ""}`,
-                            ).then((refusal) => {
-                              if (refusal) {
-                                setToggleError({
-                                  etag: view.etag,
-                                  message: `Could not update ${rule.id}: ${refusal.error}`,
-                                });
-                              }
-                            });
-                          }}
-                        />
-                        <span
-                          id={labelId}
-                          className="min-w-0 flex-1 text-[0.8125rem] leading-snug text-ink-primary"
-                        >
-                          {rule.description}
-                          <span className="block font-mono text-[0.71875rem] text-ink-muted">
-                            {rule.id}
-                          </span>
+                        {rule.description}
+                        <span className="block font-mono text-[0.71875rem] text-ink-muted">
+                          {rule.id}
                         </span>
-                        {count > 0 ? (
-                          <span className="shrink-0 text-[0.75rem] text-ink-muted tabular-nums">
-                            {count} open
-                          </span>
-                        ) : null}
-                      </label>
-                    </li>
-                  );
-                })}
-              </ul>
-            </div>
-          ))}
-        </div>
-      </Fold>
+                      </span>
+                      {count > 0 ? (
+                        <span className="shrink-0 text-[0.75rem] text-ink-muted tabular-nums">
+                          {count} open
+                        </span>
+                      ) : null}
+                    </label>
+                    {visibleToggleError && visibleToggleError.ruleId === rule.id ? (
+                      <p role="alert" className="px-1.5 pb-1.5 text-[0.78125rem] text-ink-primary">
+                        {visibleToggleError.message}
+                      </p>
+                    ) : null}
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
+        ))}
+      </div>
     </>
   );
 }
@@ -1707,7 +1896,10 @@ function AppearanceSettings() {
 function DesktopSettings() {
   const query = useDesktopStateQuery();
   const [busy, setBusy] = useState<"tray" | "login" | "switch" | "start" | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<{
+    kind: "tray" | "login" | "switch" | "start";
+    message: string;
+  } | null>(null);
   const traySwitchRef = useRef<HTMLButtonElement | null>(null);
   const state = query.data;
 
@@ -1722,7 +1914,7 @@ function DesktopSettings() {
     const problem = await task();
     setBusy(null);
     if (problem) {
-      setError(problem);
+      setError({ kind, message: problem });
     } else if (focusTrayOnSuccess) {
       traySwitchRef.current?.focus();
     }
@@ -1797,6 +1989,11 @@ function DesktopSettings() {
               </Button>
             ) : null}
           </div>
+          {error && (error.kind === "start" || error.kind === "switch") ? (
+            <p role="alert" data-desktop-error="" className="text-[0.78125rem] text-ink-primary">
+              {error.message}
+            </p>
+          ) : null}
         </div>
       ) : blockedByStandalone ? (
         <div
@@ -1815,6 +2012,11 @@ function DesktopSettings() {
           >
             {busy === "switch" ? "Switching…" : "Switch to tray app"}
           </Button>
+          {error?.kind === "switch" ? (
+            <p role="alert" data-desktop-error="" className="text-[0.78125rem] text-ink-primary">
+              {error.message}
+            </p>
+          ) : null}
         </div>
       ) : !state.ownsServer ? (
         <div
@@ -1861,6 +2063,15 @@ function DesktopSettings() {
               </span>
             </span>
           </label>
+          {error?.kind === "tray" ? (
+            <p
+              role="alert"
+              data-desktop-error=""
+              className="px-3 pb-2 text-[0.78125rem] text-ink-primary"
+            >
+              {error.message}
+            </p>
+          ) : null}
         </li>
         <li>
           <label
@@ -1893,6 +2104,15 @@ function DesktopSettings() {
               </span>
             </span>
           </label>
+          {error?.kind === "login" ? (
+            <p
+              role="alert"
+              data-desktop-error=""
+              className="px-3 pb-2 text-[0.78125rem] text-ink-primary"
+            >
+              {error.message}
+            </p>
+          ) : null}
         </li>
         <DesktopUpdates />
         <li className="flex flex-wrap items-center justify-between gap-2 px-3 py-2.5">
@@ -1914,11 +2134,6 @@ function DesktopSettings() {
           </Button>
         </li>
       </ul>
-      {error ? (
-        <p role="alert" data-desktop-error="" className="text-[0.78125rem] text-ink-primary">
-          {error}
-        </p>
-      ) : null}
     </>
   );
 }
@@ -2147,7 +2362,11 @@ export function Preferences({ index }: { index: AtlasIndex }) {
                   title="In-app Chat"
                   subtitle="Agent CLI used inside Skill Atlas."
                 >
-                  <ChatAgent view={view} />
+                  <ChatAgent
+                    view={view}
+                    configBroken={isConfigBroken(view)}
+                    onReviewConfig={reviewConfigHealth}
+                  />
                 </Section>
               </Tabs.Panel>
               <Tabs.Panel value="looks" keepMounted className="outline-none data-[hidden]:hidden">
@@ -2156,7 +2375,13 @@ export function Preferences({ index }: { index: AtlasIndex }) {
                   title="Skill folders"
                   subtitle="Scanned automatically, plus folders you add."
                 >
-                  <Looks index={index} view={view} initiallyLookedOpen={section === "looked"} />
+                  <Looks
+                    index={index}
+                    view={view}
+                    configBroken={isConfigBroken(view)}
+                    onReviewConfig={reviewConfigHealth}
+                    initiallyLookedOpen={section === "looked"}
+                  />
                 </Section>
               </Tabs.Panel>
               <Tabs.Panel
@@ -2169,7 +2394,12 @@ export function Preferences({ index }: { index: AtlasIndex }) {
                   title="Projects"
                   subtitle="Layer a project's skills and rules onto the map."
                 >
-                  <Workspaces index={index} view={view} />
+                  <Workspaces
+                    index={index}
+                    view={view}
+                    configBroken={isConfigBroken(view)}
+                    onReviewConfig={reviewConfigHealth}
+                  />
                 </Section>
               </Tabs.Panel>
               <Tabs.Panel
@@ -2202,7 +2432,12 @@ export function Preferences({ index }: { index: AtlasIndex }) {
                   title="Optional checks"
                   subtitle="Optional audit hints; errors stay on."
                 >
-                  <Checks index={index} view={view} initiallyOpen={section === "checks"} />
+                  <Checks
+                    index={index}
+                    view={view}
+                    configBroken={isConfigBroken(view)}
+                    onReviewConfig={reviewConfigHealth}
+                  />
                 </Section>
               </Tabs.Panel>
               <Tabs.Panel value="agent" keepMounted className="outline-none data-[hidden]:hidden">

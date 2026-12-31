@@ -4572,13 +4572,11 @@ const JOURNEYS: Journey[] = [
       };
       await card(page, "skill:alpha").waitFor();
 
-      // Ctrl+, opens it; Checks tab holds optional checks, expanding lets a switch save at once, Undo puts it back, Esc returns focus.
+      // Ctrl+, opens it; Checks tab shows optional checks right away, a switch saves at once, Undo puts it back, Esc returns focus.
       await theme.focus();
       await page.keyboard.press("Control+,");
       await prefs.waitFor();
       await prefs.locator('[data-prefs-nav="checks"]').click();
-      const checksToggle = prefs.locator("[data-checks-toggle]");
-      await checksToggle.click();
       const toggle = prefs.locator("[data-rule-switch]").first();
       await toggle.waitFor();
       const rule = (await toggle.getAttribute("data-rule-switch")) ?? "";

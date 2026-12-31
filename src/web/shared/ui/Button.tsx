@@ -1,4 +1,4 @@
-import type { ButtonHTMLAttributes, ReactNode, RefObject } from "react";
+import type { ButtonHTMLAttributes, ComponentPropsWithRef, ReactNode, RefObject } from "react";
 import { Tip } from "./Tip.tsx";
 
 type Variant = "primary" | "secondary" | "ghost";
@@ -19,7 +19,7 @@ export function Button({
   className = "",
   children,
   ...rest
-}: ButtonHTMLAttributes<HTMLButtonElement> & {
+}: ComponentPropsWithRef<"button"> & {
   variant?: Variant;
   /** Allows multi-line button labels on narrow or enlarged-text panels. */
   wrap?: boolean;

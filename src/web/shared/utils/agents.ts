@@ -1,5 +1,5 @@
 import { DEFAULT_CLAUDE_MODEL, type AgentBackendId } from "../../../shared/atlas.ts";
-import type { ConnectableProviderId } from "./desktop.ts";
+import { desktop, type ConnectableProviderId } from "./desktop.ts";
 
 const WINDOWS = typeof navigator !== "undefined" && /Windows/i.test(navigator.userAgent);
 
@@ -76,11 +76,17 @@ export function installSkillCommand(cliCommand?: string | null): string {
 export const VERIFY_CONNECTION_PROMPT = "Check my Skill Atlas setup";
 
 /** The prompt a person pastes into any agent with a shell, so it sets Skill Atlas up for them. */
-export function setupPrompt(configFile: string | null, cliCommand?: string | null): string {
+export function setupPrompt(
+  configFile: string | null,
+  cliCommand?: string | null,
+  isDesktop: boolean = desktop !== null,
+): string {
   const cli = quotedCli(cliCommand);
   const fallbackNote =
     cli === "skill-atlas"
-      ? " (if `skill-atlas` is not on PATH, ask me to click Add to PATH in Skill Atlas Preferences)"
+      ? isDesktop
+        ? " (if `skill-atlas` is not on PATH, ask me to click Add to PATH in Skill Atlas Preferences)"
+        : " (if `skill-atlas` is not on PATH, run `node dist/cli.mjs` from my Skill Atlas checkout, or enable Add to PATH in the desktop app)"
       : "";
   return [
     "Set up Skill Atlas for this computer.",
@@ -91,6 +97,23 @@ export function setupPrompt(configFile: string | null, cliCommand?: string | nul
     "",
     "Goal: map every agent skill, instruction file and MCP server I use, grouped so I can scan",
     `them.${configFile ? ` Its config is ${configFile}.` : ""} Show me the config change before you apply it.`,
+  ].join("\n");
+}
+
+/** Prompt copied from the broken-config banner so an agent can inspect and repair config.json safely. */
+export function configFixPrompt(
+  configFile: string | null,
+  isDesktop: boolean = desktop !== null,
+): string {
+  const target = configFile ? `\`${configFile}\`` : "my Skill Atlas `config.json`";
+  const validateCmd = isDesktop
+    ? "`skill-atlas config validate` (or `skill-atlas config schema`)"
+    : "`node dist/cli.mjs config validate` (or `skill-atlas config validate` if on PATH)";
+  return [
+    `Fix my broken Skill Atlas config at ${target}.`,
+    "",
+    `Inspect ${target} and run ${validateCmd} to find what is invalid.`,
+    "Show me the exact fix before writing the file, and keep my existing settings intact.",
   ].join("\n");
 }
 
