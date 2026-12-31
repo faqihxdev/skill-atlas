@@ -250,11 +250,14 @@ export function FileControls({
   view,
   source,
   onSourceChange,
+  compactSticky = false,
 }: {
   file: AtlasFile;
   view: ReaderView | null;
   source: boolean;
   onSourceChange: (source: boolean) => void;
+  /** True once the item header scrolls out and joins the sticky tab row, leaving less room. */
+  compactSticky?: boolean;
 }) {
   const markdown = isMarkdownFile(file.path) && file.lines !== null;
   const headings = markdown && view ? cachedHeadings(view.data) : [];
@@ -270,9 +273,11 @@ export function FileControls({
       ) : null}
       <span
         className={
-          outlined
-            ? "contents @min-[21rem]:@max-[28rem]:hidden touch:@min-[21rem]:@max-[30rem]:hidden"
-            : "contents"
+          compactSticky
+            ? "contents @min-[21rem]:@max-[30rem]:hidden touch:@min-[21rem]:@max-[32rem]:hidden"
+            : outlined
+              ? "contents @min-[21rem]:@max-[28rem]:hidden touch:@min-[21rem]:@max-[30rem]:hidden"
+              : "contents"
         }
       >
         <CopyIconButton getText={() => file.abs} label="Copy file path" />

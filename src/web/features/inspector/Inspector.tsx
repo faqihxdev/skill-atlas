@@ -1,12 +1,5 @@
 import { Tabs } from "@base-ui/react/tabs";
-import {
-  ArrowLeft,
-  Check,
-  MessageSquareText,
-  PanelLeftClose,
-  PanelLeftOpen,
-  X,
-} from "lucide-react";
+import { ArrowLeft, Check, Copy, PanelLeftClose, PanelLeftOpen, X } from "lucide-react";
 import { useId, useRef, useState } from "react";
 import { hasFiles, type AtlasNode, type Finding } from "../../../shared/atlas.ts";
 import { useScrolledPast } from "../../shared/hooks/useScrolledPast.ts";
@@ -124,7 +117,7 @@ function CopyForChatAction({ index, node }: { index: AtlasIndex; node: AtlasNode
         {copied ? (
           <Check key="done" size={14} className="pop shrink-0" aria-hidden />
         ) : (
-          <MessageSquareText key="idle" size={14} className="shrink-0" aria-hidden />
+          <Copy key="idle" size={14} className="shrink-0" aria-hidden />
         )}
         <span className="hidden @min-[36rem]:inline-grid place-items-center">
           <span
@@ -494,7 +487,7 @@ export function Inspector({ index, node }: { index: AtlasIndex; node: AtlasNode 
                     title={shownNode.name}
                     className={`content-fade flex min-w-0 shrink items-center gap-1 text-[0.78125rem] font-medium text-ink-secondary ${
                       singleFileRead
-                        ? "min-w-[4.5rem] max-w-[10ch] @min-[27rem]:max-w-[13ch] @min-[32rem]:max-w-[18ch]"
+                        ? "min-w-[3.25rem] max-w-[8ch] @min-[28rem]:max-w-[13ch] @min-[32rem]:max-w-[18ch]"
                         : "max-w-[16ch] @min-[30rem]:max-w-[22ch]"
                     } ${backEntry ? (singleFileRead ? "ml-[10px] @min-[27.5rem]:ml-[2px]" : "ml-[2px]") : singleFileRead ? "ml-[10px]" : "ml-[14px]"}`}
                   >
@@ -579,6 +572,7 @@ export function Inspector({ index, node }: { index: AtlasIndex; node: AtlasNode 
                     view={readView}
                     source={shownSource}
                     onSourceChange={setShownSource}
+                    compactSticky={tabRowSticky && headerHidden}
                   />
                 </div>
               ) : null}

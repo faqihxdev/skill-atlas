@@ -1,4 +1,4 @@
-import { Check, ChevronRight, Eye, X } from "lucide-react";
+import { Check, ChevronRight, Eye } from "lucide-react";
 import { useId, useRef, useState, type ReactNode } from "react";
 import type {
   AtlasNode,
@@ -11,7 +11,7 @@ import { useUi } from "../../shared/state/ui.ts";
 import { Button } from "../../shared/ui/Button.tsx";
 import { CopyIconButton } from "../../shared/ui/CopyButton.tsx";
 import { Fold } from "../../shared/ui/Fold.tsx";
-import { NodeIcon } from "../../shared/ui/Marks.tsx";
+import { NodeIcon, SeverityMark } from "../../shared/ui/Marks.tsx";
 import { PathText } from "../../shared/ui/PathText.tsx";
 import { ProviderLogo } from "../../shared/ui/ProviderLogos.tsx";
 import { Rich } from "../../shared/ui/Rich.tsx";
@@ -85,7 +85,7 @@ function Section({
 
 function Facts({ rows }: { rows: [string, ReactNode, ReactNode?][] }) {
   return (
-    <dl className="grid grid-cols-1 gap-y-2.5 text-[0.875rem] @min-[20rem]:grid-cols-[auto_1fr] @min-[20rem]:gap-x-5 @min-[20rem]:gap-y-1.5">
+    <dl className="grid grid-cols-1 gap-y-2.5 text-[0.875rem] @min-[20rem]:grid-cols-[7.5rem_minmax(0,1fr)] @min-[20rem]:gap-x-4 @min-[20rem]:gap-y-1.5">
       {rows.map(([key, value, term]) => (
         <div key={key} className="flex min-w-0 flex-col gap-0.5 @min-[20rem]:contents">
           <dt className="text-ink-muted">{term ?? key}</dt>
@@ -132,8 +132,8 @@ function LongValue({ value }: { value: string }) {
 
 function PathValue({ abs, home, label }: { abs: string; home: string; label: string }) {
   return (
-    <span className="flex w-full min-w-0 items-start gap-1">
-      <span className="min-w-0 flex-1">
+    <span className="inline-flex max-w-full min-w-0 items-start gap-1">
+      <span className="min-w-0">
         <PathText path={shortPath(abs, home)} className="text-[0.78125rem]" />
       </span>
       <span className="-mt-1 shrink-0">
@@ -596,22 +596,39 @@ function ProviderOverview({ index, node }: { index: AtlasIndex; node: ProviderNo
   const tracked = skills.some((skill) => skill.visibility[node.provider] !== undefined);
   const active = lens === node.provider;
 
+  const providerErrors = (index.openFindings.get(node.id) ?? []).filter(
+    (finding) => finding.severity === "error",
+  );
+  const hasSkillError = providerErrors.some(
+    (finding) =>
+      finding.rule === "unreadable-config" ||
+      finding.rule.endsWith("-dangling-link") ||
+      (finding.rule === "provider-wiring" && finding.title.startsWith("Skills")),
+  );
+  const missingSkills = skills.filter((skill) => skill.visibility[node.provider] === "missing");
+
   return (
     <>
       <ul className="space-y-2">
-        {node.wiring.map((wiring) => (
-          <li key={wiring.label} className="flex gap-2.5 text-[0.875rem]">
-            {wiring.ok ? (
-              <Check size={15} aria-label="Working" className="mt-1 shrink-0 text-ink-muted" />
-            ) : (
-              <X size={15} aria-label="Broken" className="mt-1 shrink-0 text-signal-error" />
-            )}
-            <div className="min-w-0">
-              <div className="font-medium text-ink-primary">{wiring.label}</div>
-              <div className="break-words text-ink-secondary">{wiring.detail}</div>
-            </div>
-          </li>
-        ))}
+        {node.wiring.map((wiring) => {
+          const partialSkillsWarning =
+            !wiring.ok && wiring.label === "Skills" && !hasSkillError && missingSkills.length > 0;
+          return (
+            <li key={wiring.label} className="flex gap-2.5 text-[0.875rem]">
+              {wiring.ok ? (
+                <Check size={15} aria-label="Working" className="mt-1 shrink-0 text-ink-muted" />
+              ) : partialSkillsWarning ? (
+                <SeverityMark severity="warning" onCap="text-[0.875rem] leading-snug" />
+              ) : (
+                <SeverityMark severity="error" onCap="text-[0.875rem] leading-snug" />
+              )}
+              <div className="min-w-0">
+                <div className="font-medium text-ink-primary">{wiring.label}</div>
+                <div className="break-words text-ink-secondary">{wiring.detail}</div>
+              </div>
+            </li>
+          );
+        })}
       </ul>
 
       <div className="mt-4">
