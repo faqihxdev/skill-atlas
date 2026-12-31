@@ -4551,12 +4551,12 @@ const JOURNEYS: Journey[] = [
       };
       await card(page, "skill:alpha").waitFor();
 
-      // Ctrl+, opens it; Optional checks starts collapsed, expanding lets a switch save at once, Undo puts it back, Esc returns focus.
+      // Ctrl+, opens it; Checks tab holds optional checks, expanding lets a switch save at once, Undo puts it back, Esc returns focus.
       await theme.focus();
       await page.keyboard.press("Control+,");
       await prefs.waitFor();
+      await prefs.locator('[data-prefs-nav="checks"]').click();
       const checksToggle = prefs.locator("[data-checks-toggle]");
-      await checksToggle.scrollIntoViewIfNeeded();
       await checksToggle.click();
       const toggle = prefs.locator("[data-rule-switch]").first();
       await toggle.waitFor();
@@ -4588,13 +4588,22 @@ const JOURNEYS: Journey[] = [
       await prefs.waitFor({ state: "detached" });
       await page.locator('[aria-label^="Theme:"]:focus').waitFor();
 
-      // The map toolbar, Search and the Theme menu open it too (no duplicate button in the sidebar).
+      // The map toolbar and Search open it too (no duplicate Preferences in the sidebar or Theme menu), and Appearance controls theme.
       check(
         (await page.locator('aside [aria-label="Preferences"]').count()) === 0,
         "summary sidebar does not duplicate the map toolbar Preferences button",
       );
+      await theme.click();
+      check(
+        (await page.getByRole("menuitem", { name: /^Preferences/ }).count()) === 0,
+        "Theme menu does not duplicate the map toolbar Preferences button",
+      );
+      await page.keyboard.press("Escape");
       await page.locator('[data-map-toolbar] [aria-label="Preferences"]').click();
       await prefs.waitFor();
+      await prefs.locator('[data-prefs-nav="appearance"]').click();
+      await prefs.getByRole("group", { name: "Theme" }).waitFor();
+      await shoot("desktop");
       await page.keyboard.press("Escape");
       await prefs.waitFor({ state: "detached" });
       await page.locator('[data-map-toolbar] [aria-label="Preferences"]:focus').waitFor();
@@ -4607,12 +4616,6 @@ const JOURNEYS: Journey[] = [
         .first()
         .click();
       await prefs.waitFor();
-      await page.keyboard.press("Escape");
-      await prefs.waitFor({ state: "detached" });
-      await theme.click();
-      await page.getByRole("menuitem", { name: /^Preferences/ }).click();
-      await prefs.waitFor();
-      await shoot("desktop");
       await page.keyboard.press("Escape");
       await prefs.waitFor({ state: "detached" });
 
@@ -4779,10 +4782,10 @@ const JOURNEYS: Journey[] = [
       await page.keyboard.press("Control+,");
       const prefs = page.getByRole("dialog", { name: "Preferences" });
       await prefs.waitFor();
-      // Optional CLI & external agents section: Add to PATH is top-level, skill installer starts collapsed.
+      // Optional CLI & external agents tab: Add to PATH is top-level, skill installer starts collapsed.
+      await prefs.locator('[data-prefs-nav="agent"]').click();
       const agentSection = prefs.locator('[data-prefs-section="agent"]');
       await agentSection.waitFor();
-      await agentSection.scrollIntoViewIfNeeded();
       await agentSection
         .locator("[data-cli-path-card]")
         .getByRole("button", { name: "Add to PATH" })
@@ -4797,9 +4800,9 @@ const JOURNEYS: Journey[] = [
       await agentSection.getByRole("button", { name: "Connect all found" }).click();
       await agentSection.locator('[data-connect-agent="claude"]').getByText("Connected").waitFor();
 
+      await prefs.locator('[data-prefs-nav="desktop"]').click();
       const desktopSection = prefs.locator('[data-prefs-section="desktop"]');
       await desktopSection.waitFor();
-      await desktopSection.scrollIntoViewIfNeeded();
 
       const banner = desktopSection.locator("[data-desktop-standalone]");
       await banner.waitFor();
@@ -4839,7 +4842,7 @@ const JOURNEYS: Journey[] = [
 
       await page.keyboard.press("Control+,");
       await prefs.waitFor();
-      await desktopSection.scrollIntoViewIfNeeded();
+      await prefs.locator('[data-prefs-nav="desktop"]').click();
       await stoppedBanner.waitFor();
 
       // Retrying Switch to tray app completes the switch and moves keyboard focus onto the tray switch.

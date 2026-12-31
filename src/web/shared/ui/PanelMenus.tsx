@@ -1,5 +1,5 @@
 import { Menu } from "@base-ui/react/menu";
-import { Check, Eye, Moon, Settings2, Sun, SunMoon } from "lucide-react";
+import { Check, Eye, Moon, Sun, SunMoon } from "lucide-react";
 import { useRef, useState, type ReactNode } from "react";
 import type { ProviderId } from "../../../shared/atlas.ts";
 import { useUi, type Theme } from "../state/ui.ts";
@@ -195,15 +195,6 @@ export function ThemeMenu() {
       value={theme}
       options={THEMES}
       onChange={setTheme}
-      footer={[
-        {
-          label: "Preferences…",
-          icon: <Settings2 size={14} aria-hidden className="shrink-0 text-ink-muted" />,
-          keys: "Ctrl ,",
-          opener: true,
-          run: () => useUi.getState().openPreferences(),
-        },
-      ]}
       trigger={
         <Tip label={label} side="bottom">
           <Menu.Trigger
