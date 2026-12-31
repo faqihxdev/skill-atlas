@@ -444,26 +444,18 @@ export function Inspector({ index, node }: { index: AtlasIndex; node: AtlasNode 
             <div
               className={`items-center gap-x-[6px] ${
                 singleFileRead
-                  ? tabRowSticky && headerHidden
-                    ? backEntry
-                      ? "grid grid-cols-[minmax(0,1fr)_auto] gap-y-0 @min-[33rem]:flex @min-[33rem]:flex-nowrap @min-[33rem]:pr-[10px]"
-                      : "grid grid-cols-[minmax(0,1fr)_auto] gap-y-0 @min-[31rem]:flex @min-[31rem]:flex-nowrap @min-[31rem]:pr-[10px]"
-                    : backEntry
-                      ? "grid grid-cols-[minmax(0,1fr)_auto] gap-y-0 @min-[27.5rem]:flex @min-[27.5rem]:flex-nowrap @min-[27.5rem]:pr-[10px]"
-                      : "grid grid-cols-[minmax(0,1fr)_auto] gap-y-0 @min-[25rem]:flex @min-[25rem]:flex-nowrap @min-[25rem]:pr-[10px]"
+                  ? backEntry
+                    ? "grid grid-cols-[minmax(0,1fr)_auto] gap-y-0 @min-[33rem]:flex @min-[33rem]:flex-nowrap @min-[33rem]:pr-[10px]"
+                    : "grid grid-cols-[minmax(0,1fr)_auto] gap-y-0 @min-[31rem]:flex @min-[31rem]:flex-nowrap @min-[31rem]:pr-[10px]"
                   : "flex flex-nowrap pr-[10px]"
               }`}
             >
               <div
                 className={`flex min-w-0 items-center gap-[4px] ${
                   singleFileRead
-                    ? tabRowSticky && headerHidden
-                      ? backEntry
-                        ? "@min-[33rem]:flex-1"
-                        : "@min-[31rem]:flex-1"
-                      : backEntry
-                        ? "@min-[27.5rem]:flex-1"
-                        : "@min-[25rem]:flex-1"
+                    ? backEntry
+                      ? "@min-[33rem]:flex-1"
+                      : "@min-[31rem]:flex-1"
                     : "flex-1"
                 }`}
               >
@@ -509,13 +501,9 @@ export function Inspector({ index, node }: { index: AtlasIndex; node: AtlasNode 
                   ref={trackHorizontalOverflow}
                   className={`scroll-fade-mask-x scroll-none relative flex min-w-0 flex-1 flex-wrap gap-y-0 overflow-visible @min-[20rem]:flex-nowrap @min-[20rem]:overflow-x-auto @min-[20rem]:overflow-y-hidden ${
                     singleFileRead
-                      ? tabRowSticky && headerHidden
-                        ? backEntry
-                          ? "gap-x-[8px] pr-[8px] @min-[33rem]:pr-[4px]"
-                          : "gap-x-[8px] pr-[8px] @min-[31rem]:pr-[4px]"
-                        : backEntry
-                          ? "gap-x-[8px] pr-[8px] @min-[27.5rem]:pr-[4px]"
-                          : "gap-x-[8px] pr-[8px] @min-[25rem]:pr-[4px]"
+                      ? backEntry
+                        ? "gap-x-[8px] pr-[8px] @min-[33rem]:pr-[4px]"
+                        : "gap-x-[8px] pr-[8px] @min-[31rem]:pr-[4px]"
                       : "gap-x-[14px] pr-[6px]"
                   } ${tabRowSticky && headerHidden ? "pl-[4px]" : "pl-[14px]"}`}
                 >
@@ -558,13 +546,9 @@ export function Inspector({ index, node }: { index: AtlasIndex; node: AtlasNode 
               {singleFileRead ? (
                 <div
                   className={`col-span-2 flex w-full max-w-full flex-wrap items-center justify-end gap-[2px] border-t border-hairline py-[4px] pr-[10px] pl-[12px] ${
-                    tabRowSticky && headerHidden
-                      ? backEntry
-                        ? "@min-[33rem]:order-2 @min-[33rem]:ml-auto @min-[33rem]:w-auto @min-[33rem]:shrink-0 @min-[33rem]:border-t-0 @min-[33rem]:py-0 @min-[33rem]:pr-0 @min-[33rem]:pl-[4px]"
-                        : "@min-[31rem]:order-2 @min-[31rem]:ml-auto @min-[31rem]:w-auto @min-[31rem]:shrink-0 @min-[31rem]:border-t-0 @min-[31rem]:py-0 @min-[31rem]:pr-0 @min-[31rem]:pl-[4px]"
-                      : backEntry
-                        ? "@min-[27.5rem]:order-2 @min-[27.5rem]:ml-auto @min-[27.5rem]:w-auto @min-[27.5rem]:shrink-0 @min-[27.5rem]:border-t-0 @min-[27.5rem]:py-0 @min-[27.5rem]:pr-0 @min-[27.5rem]:pl-[4px]"
-                        : "@min-[25rem]:order-2 @min-[25rem]:ml-auto @min-[25rem]:w-auto @min-[25rem]:shrink-0 @min-[25rem]:border-t-0 @min-[25rem]:py-0 @min-[25rem]:pr-0 @min-[25rem]:pl-[4px]"
+                    backEntry
+                      ? "@min-[33rem]:order-2 @min-[33rem]:ml-auto @min-[33rem]:w-auto @min-[33rem]:shrink-0 @min-[33rem]:border-t-0 @min-[33rem]:py-0 @min-[33rem]:pr-0 @min-[33rem]:pl-[4px]"
+                      : "@min-[31rem]:order-2 @min-[31rem]:ml-auto @min-[31rem]:w-auto @min-[31rem]:shrink-0 @min-[31rem]:border-t-0 @min-[31rem]:py-0 @min-[31rem]:pr-0 @min-[31rem]:pl-[4px]"
                   }`}
                 >
                   {tabRowSticky && headerHidden && backEntry ? (
