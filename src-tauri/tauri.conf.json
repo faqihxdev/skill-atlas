@@ -28,6 +28,11 @@
       "../dist/cli.mjs": "cli.mjs",
       "../dist/web/": "web/",
       "../skills/": "skills/"
+    },
+    "windows": {
+      "nsis": {
+        "installerHooks": "windows/hooks.nsh"
+      }
     }
   },
   "plugins": {

@@ -832,7 +832,22 @@ async fn install_update(app: AppHandle) -> Result<(), String> {
     updater::install(&app).await
 }
 
+const UNINSTALL_CLEANUP_ARG: &str = "--uninstall-cleanup";
+
 fn main() {
+    if std::env::args().any(|arg| arg == UNINSTALL_CLEANUP_ARG) {
+        let result = std::env::current_exe()
+            .map_err(|error| format!("could not resolve executable path: {error}"))
+            .and_then(|exe| {
+                let exe_dir = exe.parent().ok_or_else(|| "no executable folder".to_string())?;
+                cli_path::uninstall_cleanup(exe_dir)
+            });
+        if let Err(error) = result {
+            eprintln!("skill-atlas uninstall cleanup failed: {error}");
+            std::process::exit(1);
+        }
+        return;
+    }
     let start_minimized = std::env::args().any(|arg| arg == autostart::MINIMIZED_ARG);
     tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, argv, _cwd| {
