@@ -1,9 +1,9 @@
-import { MessageSquareText, Settings2 } from "lucide-react";
+import { MessageSquareText } from "lucide-react";
 import { useRescanMutation } from "../../shared/api/queries.ts";
 import { useChatAgent } from "../../shared/state/chatAgent.ts";
 import { useChatStore } from "../../shared/state/chatStore.ts";
 import { useUi, type FindingFilter } from "../../shared/state/ui.ts";
-import { Button, IconButton } from "../../shared/ui/Button.tsx";
+import { Button } from "../../shared/ui/Button.tsx";
 import { CopyIconButton } from "../../shared/ui/CopyButton.tsx";
 import { SeverityMark } from "../../shared/ui/Marks.tsx";
 import { PathText } from "../../shared/ui/PathText.tsx";
@@ -129,7 +129,6 @@ function healthLine(index: AtlasIndex, counts: ReturnType<typeof countBySeverity
 export function OverviewPanel({ index }: { index: AtlasIndex }) {
   const filter = useUi((state) => state.findingFilter);
   const setFilter = useUi((state) => state.setFindingFilter);
-  const openPreferences = useUi((state) => state.openPreferences);
 
   const { nodes, findings } = index.atlas;
   const counts = countBySeverity(findings.filter((finding) => !finding.dismissed));
@@ -185,15 +184,6 @@ export function OverviewPanel({ index }: { index: AtlasIndex }) {
                 getText={() => findingsPrompt(index, shown)}
               />
             ) : null}
-            <IconButton
-              label="Preferences"
-              size="sm"
-              data-preferences-opener
-              className="max-md:hidden"
-              onClick={() => openPreferences()}
-            >
-              <Settings2 size={16} aria-hidden />
-            </IconButton>
           </div>
           {levels.length >= 2 ? (
             <div

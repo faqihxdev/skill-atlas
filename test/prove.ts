@@ -4585,14 +4585,16 @@ const JOURNEYS: Journey[] = [
       await prefs.waitFor({ state: "detached" });
       await page.locator('[aria-label^="Theme:"]:focus').waitFor();
 
-      // The summary header, the map toolbar, Search and the Theme menu open it too.
-      for (const place of ["aside", "[data-map-toolbar]"]) {
-        await page.locator(`${place} [aria-label="Preferences"]`).click();
-        await prefs.waitFor();
-        await page.keyboard.press("Escape");
-        await prefs.waitFor({ state: "detached" });
-        await page.locator(`${place} [aria-label="Preferences"]:focus`).waitFor();
-      }
+      // The map toolbar, Search and the Theme menu open it too (no duplicate button in the sidebar).
+      check(
+        (await page.locator('aside [aria-label="Preferences"]').count()) === 0,
+        "summary sidebar does not duplicate the map toolbar Preferences button",
+      );
+      await page.locator('[data-map-toolbar] [aria-label="Preferences"]').click();
+      await prefs.waitFor();
+      await page.keyboard.press("Escape");
+      await prefs.waitFor({ state: "detached" });
+      await page.locator('[data-map-toolbar] [aria-label="Preferences"]:focus').waitFor();
       await page.keyboard.press("Control+k");
       const search = page.getByRole("dialog", { name: "Search" });
       await search.waitFor();
