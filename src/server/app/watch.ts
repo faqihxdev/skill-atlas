@@ -309,7 +309,9 @@ export class Watcher {
         return handled;
       },
       accept: (name) => {
-        lastMatched = items.filter((item) => !item.accept || item.accept(name));
+        lastMatched = items.filter(
+          (item) => (item.recursive || !/[\\/]/.test(name)) && (!item.accept || item.accept(name)),
+        );
         return lastMatched.length > 0;
       },
       onEvent: () => {
