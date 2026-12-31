@@ -18,13 +18,13 @@ export function isLowSurrogate(code: number): boolean {
   return code >= 0xdc00 && code <= 0xdfff;
 }
 
-function hasLeftBoundary(text: string, start: number): boolean {
+export function hasLeftBoundary(text: string, start: number): boolean {
   return (
     start === 0 || !isWordChar(text.charCodeAt(start)) || !isWordChar(text.charCodeAt(start - 1))
   );
 }
 
-function hasRightBoundary(text: string, end: number): boolean {
+export function hasRightBoundary(text: string, end: number): boolean {
   return (
     end >= text.length || !isWordChar(text.charCodeAt(end - 1)) || !isWordChar(text.charCodeAt(end))
   );

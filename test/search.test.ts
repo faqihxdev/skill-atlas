@@ -321,6 +321,82 @@ describe("content search ranking", () => {
     expect(hit?.snippet).toContain("real ui match");
     expect(hit?.highlights.map(([s, e]) => hit.snippet.slice(s, e))).toEqual(["ui"]);
   });
+
+  it("ranks an exact whole-word phrase ahead of a substring phrase even when words appear whole elsewhere", () => {
+    const pair = new SearchIndex([
+      makeFile({
+        nodeId: "skill:a-substring-phrase",
+        nodeName: "a-substring-phrase",
+        path: "SKILL.md",
+        kind: "skill",
+        text: "the network ui\nwork\nui\n",
+      }),
+      makeFile({
+        nodeId: "skill:z-exact-phrase",
+        nodeName: "z-exact-phrase",
+        path: "SKILL.md",
+        kind: "skill",
+        text: "Do work ui now\n",
+      }),
+    ]).search("work ui");
+    expect(pair.hits.map((hit) => hit.nodeId)).toEqual([
+      "skill:z-exact-phrase",
+      "skill:a-substring-phrase",
+    ]);
+
+    const files: ScannedFileText[] = [];
+    for (let i = 0; i < 20; i += 1) {
+      files.push(
+        makeFile({
+          nodeId: `skill:sub-${String(i).padStart(2, "0")}`,
+          nodeName: `sub-${String(i).padStart(2, "0")}`,
+          path: "SKILL.md",
+          kind: "skill",
+          text: `the network ui ${i}\nwork\nui\n`,
+        }),
+      );
+    }
+    files.push(
+      makeFile({
+        nodeId: "skill:exact-script",
+        nodeName: "exact-script",
+        path: "scripts/ui.ts",
+        kind: "script",
+        text: "// Do work ui now\n",
+      }),
+    );
+    const twenty = new SearchIndex(files).search("work ui");
+    expect(twenty.hits[0]?.nodeId).toBe("skill:exact-script");
+  });
+
+  it("keeps the match visible and highlighted inside long unbroken tokens", () => {
+    const cases = [
+      { query: "work", text: `data ${"Q".repeat(300)}work${"Q".repeat(400)} end\n`, want: "work" },
+      { query: "work", text: `data: work${"Q".repeat(600)} end\n`, want: "work" },
+      { query: "deadbeef", text: `key=${"deadbeef".repeat(100)}\n`, want: "deadbeef" },
+      {
+        query: "ab-cdef",
+        text: `data: ab-cdef${"Q".repeat(600)} end\n`,
+        want: "ab-cdef",
+      },
+    ];
+    for (const entry of cases) {
+      const hit = new SearchIndex([
+        makeFile({
+          nodeId: "skill:blob",
+          nodeName: "blob",
+          path: "SKILL.md",
+          kind: "skill",
+          text: entry.text,
+        }),
+      ]).search(entry.query).hits[0];
+      expect(hit?.snippet).toContain(entry.want);
+      expect(hit?.highlights.length).toBeGreaterThan(0);
+      expect(hit?.highlights.some(([s, e]) => hit.snippet.slice(s, e).includes(entry.want))).toBe(
+        true,
+      );
+    }
+  });
 });
 
 describe("positions and snippets", () => {

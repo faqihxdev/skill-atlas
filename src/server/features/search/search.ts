@@ -2,6 +2,8 @@ import path from "node:path";
 import type { SearchHighlight, SearchHit, SearchResponse } from "../../../shared/atlas.ts";
 import {
   findHighlightSpans,
+  hasLeftBoundary,
+  hasRightBoundary,
   indexOfAllowed,
   isHighSurrogate,
   isLowSurrogate,
@@ -40,11 +42,15 @@ interface Candidate {
   doc: IndexedDoc;
   matchTier: MatchTier;
   wholeWord: boolean;
+  /** True only when the query phrase (or single word) itself matched on word boundaries. */
+  exactPhrase: boolean;
   matchingLines: number;
   lineStart: number;
   lineEnd: number;
   /** Offset in `doc.lower` of the winning match on `[lineStart, lineEnd)`. */
   anchorPos: number;
+  /** Length in `doc.lower` of the winning match starting at `anchorPos`. */
+  anchorLen: number;
 }
 
 function classifyFile(file: ScannedFileText): { fileTier: FileTier; fileSubTier: FileSubTier } {
@@ -268,10 +274,12 @@ function matchDoc(
       doc,
       matchTier: 0,
       wholeWord: phraseBoundary || hasWholeWords(lower, longestFirst),
+      exactPhrase: phraseBoundary,
       matchingLines: allLines,
       lineStart: phraseStart,
       lineEnd: phraseEnd,
       anchorPos: phrasePos,
+      anchorLen: hasDistinctPhrase ? phrase.length : anchor.length,
     };
   }
   if (allStart !== -1) {
@@ -279,10 +287,12 @@ function matchDoc(
       doc,
       matchTier: 1,
       wholeWord: allBoundary || hasWholeWords(lower, longestFirst),
+      exactPhrase: false,
       matchingLines: allLines,
       lineStart: allStart,
       lineEnd: allEnd,
       anchorPos: allPos,
+      anchorLen: anchor.length,
     };
   }
 
@@ -290,7 +300,7 @@ function matchDoc(
   // preferring whole-word matches and tracking whether every query word matched whole-word.
   const lineHits = new Map<
     number,
-    { end: number; distinct: number; wholeDistinct: number; firstPos: number }
+    { end: number; distinct: number; wholeDistinct: number; firstPos: number; firstLen: number }
   >();
   let allWordsWhole = true;
   for (const word of longestFirst) {
@@ -310,13 +320,17 @@ function matchDoc(
       if (existing) {
         existing.distinct += 1;
         if (hit.boundary) existing.wholeDistinct += 1;
-        if (hit.pos < existing.firstPos) existing.firstPos = hit.pos;
+        if (hit.pos < existing.firstPos) {
+          existing.firstPos = hit.pos;
+          existing.firstLen = word.length;
+        }
       } else {
         lineHits.set(lineStart, {
           end: lineEnd,
           distinct: 1,
           wholeDistinct: hit.boundary ? 1 : 0,
           firstPos: hit.pos,
+          firstLen: word.length,
         });
       }
     }
@@ -326,6 +340,7 @@ function matchDoc(
   let bestStart = 0;
   let bestEnd = 0;
   let bestPos = 0;
+  let bestLen = 0;
   let bestDistinct = 0;
   let bestWholeDistinct = 0;
   for (const [lineStart, info] of lineHits) {
@@ -339,6 +354,7 @@ function matchDoc(
       bestStart = lineStart;
       bestEnd = info.end;
       bestPos = info.firstPos;
+      bestLen = info.firstLen;
       bestDistinct = info.distinct;
       bestWholeDistinct = info.wholeDistinct;
     }
@@ -348,10 +364,12 @@ function matchDoc(
     doc,
     matchTier: 2,
     wholeWord: allWordsWhole,
+    exactPhrase: false,
     matchingLines: lineHits.size,
     lineStart: bestStart,
     lineEnd: bestEnd,
     anchorPos: bestPos,
+    anchorLen: bestLen,
   };
 }
 
@@ -401,6 +419,7 @@ function buildSnippet(
   rawLine: string,
   words: readonly string[],
   anchorLowerOffset: number,
+  anchorLowerLen: number,
   sameLength: boolean,
 ): { snippet: string; highlights: SearchHighlight[] } {
   // Bound highlight scanning to a window around the match so a 1 MB minified line stays sub-millisecond.
@@ -411,26 +430,34 @@ function buildSnippet(
     const anchorOrig = sameLength
       ? anchorLowerOffset
       : lowerOffsetToOriginal(rawLine, anchorLowerOffset);
+    const anchorOrigEnd = sameLength
+      ? Math.min(rawLine.length, anchorLowerOffset + anchorLowerLen)
+      : lowerOffsetToOriginal(rawLine, anchorLowerOffset + anchorLowerLen);
     let sliceStart = Math.max(0, anchorOrig - HIGHLIGHT_WINDOW);
-    let sliceEnd = Math.min(rawLine.length, anchorOrig + HIGHLIGHT_WINDOW);
+    let sliceEnd = Math.min(rawLine.length, Math.max(anchorOrigEnd, anchorOrig + HIGHLIGHT_WINDOW));
     if (sliceStart > 0 && isLowSurrogate(rawLine.charCodeAt(sliceStart))) sliceStart += 1;
+    const origSliceStart = sliceStart;
     // Never start or end the window mid-word, which could turn a cut tail like `gui` into `ui`.
-    while (
-      sliceStart > 0 &&
-      sliceStart < anchorOrig &&
-      !onWordBoundary(rawLine, sliceStart, sliceStart + 1)
-    ) {
+    while (sliceStart > 0 && sliceStart < anchorOrig && !hasLeftBoundary(rawLine, sliceStart)) {
       sliceStart += 1;
+    }
+    if (sliceStart > 0 && !hasLeftBoundary(rawLine, sliceStart)) {
+      sliceStart = origSliceStart;
     }
     if (sliceEnd < rawLine.length && isHighSurrogate(rawLine.charCodeAt(sliceEnd - 1))) {
       sliceEnd -= 1;
     }
+    const origSliceEnd = sliceEnd;
     while (
       sliceEnd < rawLine.length &&
-      sliceEnd > anchorOrig &&
-      !onWordBoundary(rawLine, sliceEnd - 1, sliceEnd)
+      sliceEnd > anchorOrigEnd &&
+      !hasRightBoundary(rawLine, sliceEnd)
     ) {
       sliceEnd -= 1;
+    }
+    // Keep the original cut on unbroken tokens (hex, encoded data) so the match itself is never sliced out.
+    if (sliceEnd < rawLine.length && !hasRightBoundary(rawLine, sliceEnd)) {
+      sliceEnd = origSliceEnd;
     }
     clippedLeft = sliceStart > 0;
     clippedRight = sliceEnd < rawLine.length;
@@ -488,6 +515,7 @@ function compareCandidates(a: Candidate, b: Candidate): number {
   return (
     Number(b.wholeWord) - Number(a.wholeWord) ||
     a.matchTier - b.matchTier ||
+    Number(b.exactPhrase) - Number(a.exactPhrase) ||
     a.doc.fileTier - b.doc.fileTier ||
     a.doc.fileSubTier - b.doc.fileSubTier ||
     b.matchingLines - a.matchingLines ||
@@ -552,7 +580,7 @@ export class SearchIndex {
       const match = matchDoc(doc, phrase, words, longestFirst, hasDistinctPhrase);
       if (!match) continue;
       candidates.push(match);
-      if (match.wholeWord && match.matchTier === 0) exactAtPrevTiers += 1;
+      if (match.exactPhrase) exactAtPrevTiers += 1;
     }
 
     candidates.sort(compareCandidates);
@@ -581,6 +609,7 @@ export class SearchIndex {
         rawLine,
         words,
         candidate.anchorPos - candidate.lineStart,
+        candidate.anchorLen,
         doc.sameLength,
       );
       return {
