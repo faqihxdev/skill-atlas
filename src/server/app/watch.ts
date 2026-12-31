@@ -70,6 +70,8 @@ export function watchSpecsFor(plan: ScanPlan, configFile: string | null): WatchS
       specs.push({ path: dir.path, recursive: true, kind: "change" });
     }
   }
+  const homeDir = path.dirname(roots.claudeJson);
+  const opencodeParent = path.dirname(roots.opencodeDir);
   specs.push(
     {
       path: roots.claudeDir,
@@ -111,13 +113,22 @@ export function watchSpecsFor(plan: ScanPlan, configFile: string | null): WatchS
     // Claude Code rewrites ~/.claude.json all the time; only a change to its servers counts.
     // Also watch for newly created provider or hub folders on an empty machine.
     {
-      path: path.dirname(roots.claudeJson),
+      path: homeDir,
       recursive: false,
       accept: [path.basename(roots.claudeJson)],
       children: [".agents", ".claude", ".codex", ".cursor", ".gemini", ".config"],
       kind: "probe",
     },
   );
+  if (pathKey(opencodeParent) !== pathKey(homeDir) && !inRecursive(opencodeParent)) {
+    specs.push({
+      path: opencodeParent,
+      recursive: false,
+      accept: [],
+      children: [path.basename(roots.opencodeDir)],
+      kind: "change",
+    });
+  }
   if (configFile) {
     specs.push({
       path: path.dirname(configFile),
@@ -161,7 +172,8 @@ export class Watcher {
   >();
   private readonly linkedKeys = new Set<string>();
   private readonly parentKeys = new Set<string>();
-  private readonly parentChildren = new Map<string, Map<string, string>>();
+  private readonly parentChildren = new Map<string, Set<string>>();
+  private linkedTargets: string[] = [];
   private covered: string[] = [];
   private readonly onChange: () => void;
   private readonly handlers: WatchHandlers;
@@ -208,13 +220,21 @@ export class Watcher {
         if (this.watchers.get(key)?.watcher !== watcher) return;
         if (isSelfDeleted(event, filename)) {
           this.drop(key);
+          if (this.parentKeys.has(key) || this.linkedKeys.has(key)) this.syncLinked();
           this.onChange();
           return;
         }
         const name = filename ?? "";
-        if (event === "rename" && options.onRename?.(name)) {
-          this.onChange();
-          return;
+        if (event === "rename") {
+          const handledBySpec = options.onRename?.(name) ?? false;
+          const handledByAncestor =
+            !this.parentKeys.has(key) &&
+            (this.parentChildren.get(key)?.has(foldCase(name)) ?? false);
+          if (handledByAncestor) this.syncLinked();
+          if (handledBySpec || handledByAncestor) {
+            this.onChange();
+            return;
+          }
         }
         if (IGNORED.test(name)) return;
         if (options.accept && !options.accept(name)) return;
@@ -224,6 +244,7 @@ export class Watcher {
         if (this.watchers.get(key)?.watcher !== watcher) return;
         reportError("watch", error, { folder: target });
         this.drop(key);
+        if (this.parentKeys.has(key) || this.linkedKeys.has(key)) this.syncLinked();
       });
       this.watchers.set(key, { watcher, ino });
       if (replaced && this.linkedKeys.has(key)) this.refreshLinuxRecursiveRoots();
@@ -296,17 +317,22 @@ export class Watcher {
       this.ensureAttached(spec.target, spec.options);
     }
     this.covered = specs.filter((spec) => spec.recursive).map((spec) => path.resolve(spec.path));
+    if (this.linkedTargets.length > 0) this.syncLinked();
   }
 
   /** Linked skill folders live outside the agents folder and need their own watch. */
   follow(folders: string[]): void {
+    this.linkedTargets = folders.map((folder) => path.resolve(folder));
+    this.syncLinked();
+  }
+
+  private syncLinked(): void {
     for (const spec of this.rootSpecs.values()) {
       this.ensureAttached(spec.target, spec.options);
     }
 
     const nextLinked = new Map<string, string>();
-    for (const folder of folders) {
-      const resolved = path.resolve(folder);
+    for (const resolved of this.linkedTargets) {
       const key = keyOf(resolved);
       if (this.rootSpecs.has(key)) continue;
       if (this.covered.some((root) => isInside(root, resolved))) continue;
@@ -320,42 +346,50 @@ export class Watcher {
       }
     }
 
-    const nextParents = new Map<string, { dir: string; children: Map<string, string> }>();
-    for (const [childKey, childPath] of nextLinked) {
-      const parent = path.dirname(childPath);
-      const parentKey = keyOf(parent);
-      if (parentKey === childKey) continue;
-      if (this.rootSpecs.has(parentKey) || nextLinked.has(parentKey)) continue;
-      if (this.covered.some((root) => isInside(root, parent))) continue;
-      let entry = nextParents.get(parentKey);
-      if (!entry) {
-        entry = { dir: parent, children: new Map() };
-        nextParents.set(parentKey, entry);
+    // Watch each linked folder's parent, climbing to the nearest existing ancestor when missing so
+    // recreating deleted intermediate folders heals the watch automatically.
+    const nextParentChildren = new Map<string, Set<string>>();
+    const nextOwnParents = new Map<string, string>();
+    for (const [, childPath] of nextLinked) {
+      let watchedChild = childPath;
+      let ancestor = path.dirname(watchedChild);
+      while (ancestor !== watchedChild && dirInode(ancestor) === null) {
+        watchedChild = ancestor;
+        ancestor = path.dirname(watchedChild);
       }
-      entry.children.set(foldCase(path.basename(childPath)), childPath);
+      if (ancestor === watchedChild) continue;
+      const ancestorKey = keyOf(ancestor);
+      if (nextLinked.has(ancestorKey)) continue;
+      if (this.covered.some((root) => isInside(root, ancestor))) continue;
+      let children = nextParentChildren.get(ancestorKey);
+      if (!children) {
+        children = new Set();
+        nextParentChildren.set(ancestorKey, children);
+      }
+      children.add(foldCase(path.basename(watchedChild)));
+      if (!this.rootSpecs.has(ancestorKey)) nextOwnParents.set(ancestorKey, ancestor);
     }
 
     this.parentChildren.clear();
-    for (const [parentKey, entry] of nextParents) {
-      this.parentChildren.set(parentKey, entry.children);
+    for (const [parentKey, children] of nextParentChildren) {
+      this.parentChildren.set(parentKey, children);
     }
 
     for (const parentKey of [...this.parentKeys]) {
-      if (!nextParents.has(parentKey)) {
+      if (!nextOwnParents.has(parentKey)) {
         this.drop(parentKey);
         this.parentKeys.delete(parentKey);
       }
     }
 
-    for (const [parentKey, entry] of nextParents) {
+    for (const [parentKey, dir] of nextOwnParents) {
       this.parentKeys.add(parentKey);
-      this.ensureAttached(entry.dir, {
+      this.ensureAttached(dir, {
         recursive: false,
         accept: () => false,
         onRename: (name) => {
-          const childPath = this.parentChildren.get(parentKey)?.get(foldCase(name));
-          if (!childPath) return false;
-          this.ensureAttached(childPath, { recursive: true });
+          if (!this.parentChildren.get(parentKey)?.has(foldCase(name))) return false;
+          this.syncLinked();
           return true;
         },
       });
@@ -374,6 +408,7 @@ export class Watcher {
     this.linkedKeys.clear();
     this.parentKeys.clear();
     this.parentChildren.clear();
+    this.linkedTargets = [];
     this.covered = [];
   }
 }

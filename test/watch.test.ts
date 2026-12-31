@@ -236,4 +236,119 @@ describe("Watcher", () => {
     await wait(300);
     expect(service.scannedAt).toBe(beforeChurn);
   });
+
+  it("watches the nearest existing ancestor when a linked folder's parent and grandparent are deleted", async () => {
+    fixture = await createFixture();
+    const { target } = await mountLinkedSkill(fixture, "linked-parent-del", "v1");
+    const parentDir = path.dirname(target);
+    const grandDir = path.dirname(parentDir);
+    const service = new AtlasService(fixture.roots, { rescanDelayMs: 40, maxRescanWaitMs: 200 });
+    await service.start();
+    expect(service.atlas().nodes.some((n) => n.id === "skill:linked-parent-del")).toBe(true);
+
+    watcher = new Watcher(() => service.scheduleRefresh());
+    watcher.reconfigure(service.watchSpecs());
+    watcher.follow(service.linkedFolders());
+    service.onRefresh(() => {
+      watcher?.reconfigure(service.watchSpecs());
+      watcher?.follow(service.linkedFolders());
+    });
+
+    // Delete the linked skill's parent directory (~/.vendor/skills), leaving ~/.vendor intact.
+    await fs.rm(parentDir, { recursive: true, force: true });
+    await waitFor(() => !service.atlas().nodes.some((n) => n.id === "skill:linked-parent-del"));
+
+    // Recreate the parent empty first, wait past any rescan, then recreate the skill inside it.
+    await fs.mkdir(parentDir, { recursive: true });
+    await wait(200);
+    await fs.mkdir(target, { recursive: true });
+    await fs.writeFile(
+      path.join(target, "SKILL.md"),
+      "---\nname: linked-parent-del\ndescription: v2\n---\n\n# linked-parent-del\n\nv2\n",
+      "utf8",
+    );
+    await waitFor(() => {
+      const node = service.atlas().nodes.find((n) => n.id === "skill:linked-parent-del");
+      return node?.kind === "skill" && node.description === "v2";
+    });
+
+    // Now delete the grandparent (~/.vendor) so the nearest existing ancestor is home (a rootSpec).
+    await fs.rm(grandDir, { recursive: true, force: true });
+    await waitFor(() => !service.atlas().nodes.some((n) => n.id === "skill:linked-parent-del"));
+
+    await fs.mkdir(target, { recursive: true });
+    await fs.writeFile(
+      path.join(target, "SKILL.md"),
+      "---\nname: linked-parent-del\ndescription: v3\n---\n\n# linked-parent-del\n\nv3\n",
+      "utf8",
+    );
+    await waitFor(() => {
+      const node = service.atlas().nodes.find((n) => n.id === "skill:linked-parent-del");
+      return node?.kind === "skill" && node.description === "v3";
+    });
+  });
+
+  it("watches ~/.config for a new opencode folder and probes ~/.claude.json server changes", async () => {
+    fixture = await createFixture();
+    await fs.rm(fixture.roots.opencodeDir, { recursive: true, force: true });
+    await fs.mkdir(path.dirname(fixture.roots.opencodeDir), { recursive: true });
+    const service = new AtlasService(fixture.roots, { rescanDelayMs: 40, maxRescanWaitMs: 200 });
+    await service.start();
+    await service.probeClaudeJson();
+
+    watcher = new Watcher(() => service.scheduleRefresh(), {
+      probe: () => {
+        void service.probeClaudeJson();
+      },
+    });
+    const rewatch = () => {
+      watcher?.reconfigure(service.watchSpecs());
+      watcher?.follow(service.linkedFolders());
+    };
+    rewatch();
+    service.onRefresh(rewatch);
+
+    // Unrelated churn inside ~/.config must not trigger rescans.
+    const beforeNoise = service.scannedAt;
+    await fixture.write(".config/other-app/state.json", "{}\n");
+    await wait(200);
+    expect(service.scannedAt).toBe(beforeNoise);
+
+    // Creating ~/.config/opencode later (after ~/.config already existed) must update live.
+    await fixture.write(
+      ".config/opencode/opencode.json",
+      JSON.stringify({ mcp: { live_oc: { type: "local", command: ["node", "oc.js"] } } }),
+    );
+    await waitFor(() => service.atlas().nodes.some((n) => n.id === "mcp:live_oc"));
+
+    // Unrelated ~/.claude.json churn must not rescan; adding a server must.
+    const beforeClaudeNoise = service.scannedAt;
+    const rawClaude = JSON.parse(await fs.readFile(fixture.roots.claudeJson, "utf8")) as Record<
+      string,
+      unknown
+    >;
+    await fixture.write(
+      ".claude.json",
+      JSON.stringify({ ...rawClaude, numStartups: 999 }, null, 2),
+    );
+    await wait(250);
+    expect(service.scannedAt).toBe(beforeClaudeNoise);
+
+    const existingServers = (rawClaude["mcpServers"] as Record<string, unknown> | undefined) ?? {};
+    await fixture.write(
+      ".claude.json",
+      JSON.stringify(
+        {
+          ...rawClaude,
+          mcpServers: {
+            ...existingServers,
+            live_claude: { command: "node", args: ["claude.js"] },
+          },
+        },
+        null,
+        2,
+      ),
+    );
+    await waitFor(() => service.atlas().nodes.some((n) => n.id === "mcp:live_claude"));
+  });
 });
