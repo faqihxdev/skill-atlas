@@ -120,7 +120,7 @@ export function watchSpecsFor(plan: ScanPlan, configFile: string | null): WatchS
       kind: "probe",
     },
   );
-  if (pathKey(opencodeParent) !== pathKey(homeDir) && !inRecursive(opencodeParent)) {
+  if (!inRecursive(opencodeParent)) {
     specs.push({
       path: opencodeParent,
       recursive: false,
@@ -218,7 +218,13 @@ export class Watcher {
       const fire = options.onEvent ?? this.onChange;
       const watcher = watch(target, { recursive: options.recursive }, (event, filename) => {
         if (this.watchers.get(key)?.watcher !== watcher) return;
-        if (isSelfDeleted(event, filename)) {
+        const selfDeleted =
+          isSelfDeleted(event, filename) ||
+          (event === "rename" &&
+            filename !== null &&
+            foldCase(filename) === foldCase(path.basename(target)) &&
+            dirInode(target) !== ino);
+        if (selfDeleted) {
           this.drop(key);
           if (this.parentKeys.has(key) || this.linkedKeys.has(key)) this.syncLinked();
           this.onChange();
@@ -287,17 +293,56 @@ export class Watcher {
     };
   }
 
+  private mergeOptions(group: readonly WatchSpec[]): WatchOptions {
+    const first = group[0];
+    if (!first) return { recursive: false };
+    if (group.length === 1) return this.optionsFor(first);
+    const items = group.map((spec) => this.optionsFor(spec));
+    let lastMatched: WatchOptions[] = [];
+    return {
+      recursive: items.some((item) => item.recursive),
+      onRename: (name) => {
+        let handled = false;
+        for (const item of items) {
+          if (item.onRename?.(name)) handled = true;
+        }
+        return handled;
+      },
+      accept: (name) => {
+        lastMatched = items.filter((item) => !item.accept || item.accept(name));
+        return lastMatched.length > 0;
+      },
+      onEvent: () => {
+        let firedDefault = false;
+        for (const item of lastMatched) {
+          if (item.onEvent) {
+            item.onEvent();
+          } else if (!firedDefault) {
+            firedDefault = true;
+            this.onChange();
+          }
+        }
+        lastMatched = [];
+      },
+    };
+  }
+
   /** Follows exactly these folders: new ones are attached, ones no longer wanted are dropped. */
   reconfigure(specs: readonly WatchSpec[]): void {
-    const wanted = new Map<string, { target: string; options: WatchOptions; signature: string }>();
+    const grouped = new Map<string, { target: string; specs: WatchSpec[] }>();
     for (const spec of specs) {
       const resolved = path.resolve(spec.path);
       const key = keyOf(resolved);
-      if (wanted.has(key)) continue;
+      const existing = grouped.get(key);
+      if (existing) existing.specs.push(spec);
+      else grouped.set(key, { target: resolved, specs: [spec] });
+    }
+    const wanted = new Map<string, { target: string; options: WatchOptions; signature: string }>();
+    for (const [key, entry] of grouped) {
       wanted.set(key, {
-        target: resolved,
-        options: this.optionsFor(spec),
-        signature: JSON.stringify({ ...spec, path: null }),
+        target: entry.target,
+        options: this.mergeOptions(entry.specs),
+        signature: JSON.stringify(entry.specs.map((spec) => ({ ...spec, path: null }))),
       });
     }
     for (const key of [...this.rootSpecs.keys()]) {

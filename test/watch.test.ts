@@ -351,4 +351,119 @@ describe("Watcher", () => {
     );
     await waitFor(() => service.atlas().nodes.some((n) => n.id === "mcp:live_claude"));
   });
+
+  it("heals after staged deletion of linked folder, parent, and grandparent", async () => {
+    fixture = await createFixture();
+    const { target } = await mountLinkedSkill(fixture, "linked-staged", "v1");
+    const parentDir = path.dirname(target);
+    const grandDir = path.dirname(parentDir);
+    const service = new AtlasService(fixture.roots, { rescanDelayMs: 40, maxRescanWaitMs: 200 });
+    await service.start();
+
+    watcher = new Watcher(() => service.scheduleRefresh());
+    const rewatch = () => {
+      watcher?.reconfigure(service.watchSpecs());
+      watcher?.follow(service.linkedFolders());
+    };
+    rewatch();
+    service.onRefresh(rewatch);
+
+    // Delete in stages with pauses so each folder's watch drops before its parent is removed.
+    await fs.rm(target, { recursive: true, force: true });
+    await waitFor(() => !service.atlas().nodes.some((n) => n.id === "skill:linked-staged"));
+    await wait(150);
+    await fs.rm(parentDir, { recursive: true, force: true });
+    await wait(150);
+    await fs.rm(grandDir, { recursive: true, force: true });
+    await wait(150);
+
+    // Recreate in stages and confirm live watching heals all the way back down to edits.
+    await fs.mkdir(grandDir, { recursive: true });
+    await wait(150);
+    await fs.mkdir(parentDir, { recursive: true });
+    await wait(150);
+    await fs.mkdir(target, { recursive: true });
+    await fs.writeFile(
+      path.join(target, "SKILL.md"),
+      "---\nname: linked-staged\ndescription: v2\n---\n\n# linked-staged\n\nv2\n",
+      "utf8",
+    );
+    await waitFor(() => {
+      const node = service.atlas().nodes.find((n) => n.id === "skill:linked-staged");
+      return node?.kind === "skill" && node.description === "v2";
+    });
+
+    await fs.writeFile(
+      path.join(target, "SKILL.md"),
+      "---\nname: linked-staged\ndescription: v3\n---\n\n# linked-staged\n\nv3\n",
+      "utf8",
+    );
+    await waitFor(() => {
+      const node = service.atlas().nodes.find((n) => n.id === "skill:linked-staged");
+      return node?.kind === "skill" && node.description === "v3";
+    });
+    const finalNode = service.atlas().nodes.find((n) => n.id === "skill:linked-staged");
+    expect(finalNode?.kind === "skill" && finalNode.description).toBe("v3");
+  });
+
+  it("merges specs sharing ~/.config so config.json, workspace, and opencode creation all work", async () => {
+    fixture = await createFixture();
+    await fs.rm(fixture.roots.opencodeDir, { recursive: true, force: true });
+    const configDir = path.dirname(fixture.roots.opencodeDir);
+    await fs.mkdir(configDir, { recursive: true });
+    const customConfigFile = path.join(configDir, "skill-atlas.json");
+    await fs.writeFile(customConfigFile, '{"version": 1}\n', "utf8");
+    await fs.writeFile(path.join(configDir, "AGENTS.md"), "# Config workspace\n", "utf8");
+
+    const service = new AtlasService(fixture.roots, {
+      configFile: { file: customConfigFile, managed: true },
+      projects: [configDir],
+      rescanDelayMs: 40,
+      maxRescanWaitMs: 200,
+    });
+    await service.start();
+    const ws = service.workspaces().workspaces[0];
+    expect(ws).toBeDefined();
+    const unsubscribe = service.subscribe(() => {}, ws!.id);
+    await service.workspaceAtlasJson(ws!.id);
+
+    let configEvents = 0;
+    const workspaceEvents: string[] = [];
+    watcher = new Watcher(() => service.scheduleRefresh(), {
+      config: () => {
+        configEvents += 1;
+      },
+      workspace: (id) => {
+        workspaceEvents.push(id);
+      },
+    });
+    const rewatch = () => {
+      watcher?.reconfigure(service.watchSpecs());
+      watcher?.follow(service.linkedFolders());
+    };
+    rewatch();
+    service.onRefresh(rewatch);
+
+    try {
+      // Editing the config file inside ~/.config must still trigger the config handler.
+      await fs.writeFile(customConfigFile, '{"version": 1, "disabledChecks": []}\n', "utf8");
+      await waitFor(() => configEvents > 0);
+
+      // Editing a file in the ~/.config workspace must still trigger the workspace handler.
+      await fs.writeFile(path.join(configDir, "AGENTS.md"), "# Updated workspace\n", "utf8");
+      await waitFor(() => workspaceEvents.length > 0);
+
+      // Creating ~/.config/opencode must still trigger live OpenCode discovery.
+      await fixture.write(
+        ".config/opencode/opencode.json",
+        JSON.stringify({ mcp: { merged_oc: { type: "local", command: ["node", "oc.js"] } } }),
+      );
+      await waitFor(() => service.atlas().nodes.some((n) => n.id === "mcp:merged_oc"));
+      expect(configEvents).toBeGreaterThan(0);
+      expect(workspaceEvents.length).toBeGreaterThan(0);
+      expect(service.atlas().nodes.some((n) => n.id === "mcp:merged_oc")).toBe(true);
+    } finally {
+      unsubscribe();
+    }
+  });
 });
