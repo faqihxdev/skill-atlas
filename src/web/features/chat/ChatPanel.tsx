@@ -37,6 +37,7 @@ import {
 import ReactMarkdown, { defaultUrlTransform, type Components } from "react-markdown";
 import { CHAT_MAX_LENGTH, hasFiles, type ChatAction } from "../../../shared/atlas.ts";
 import { ATLAS_SCHEME, parseAtlasHref, type AtlasLink } from "../../../shared/atlasLinks.ts";
+import { useElementResize } from "../../shared/hooks/useElementResize.ts";
 import { useOnChange } from "../../shared/hooks/useOnChange.ts";
 import { usePresence } from "../../shared/hooks/usePresence.ts";
 import { usePreserveChatFocus } from "../../shared/hooks/usePreserveChatFocus.ts";
@@ -663,11 +664,18 @@ function syncComposerHeight(input: HTMLTextAreaElement | null): void {
     input.style.height = "";
     return;
   }
+  const panel = input.closest<HTMLElement>("[data-chat-panel]");
+  const panelHeight = panel?.clientHeight ?? window.innerHeight;
+  const headerHeight = panel?.querySelector<HTMLElement>("header")?.offsetHeight ?? 0;
+  const composer = input.closest<HTMLElement>("[data-chat-composer]");
+  const composerChrome = composer ? Math.max(0, composer.offsetHeight - input.offsetHeight) : 0;
   input.style.height = "auto";
   const rootPx = Number.parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
-  const panelHeight = input.closest("[data-chat-panel]")?.clientHeight ?? window.innerHeight;
   const cap = window.innerHeight < 500 ? 72 : 144;
-  const panelCap = Math.max(44, Math.floor(panelHeight * 0.34));
+  // Reserve room for the transcript so a long draft plus a 2-line mobile map banner never hides replies.
+  const minTranscript = Math.min(96, Math.floor(panelHeight * 0.35));
+  const available = Math.max(40, panelHeight - headerHeight - composerChrome - minTranscript);
+  const panelCap = Math.max(40, Math.min(Math.floor(panelHeight * 0.34), available));
   const maxHeight = Math.min(Math.round(rootPx * 7), cap, panelCap);
   input.style.height = `${Math.min(input.scrollHeight, maxHeight)}px`;
 }
@@ -793,6 +801,14 @@ export function ChatPanel({
   useOnChange(sheetExpanded, () => {
     requestAnimationFrame(() => syncComposerHeight(inputRef.current));
   });
+
+  useElementResize(
+    panelRef,
+    () => {
+      syncComposerHeight(inputRef.current);
+    },
+    panelOpen,
+  );
 
   useOnChange(focusNonce, (next) => {
     if (!panelOpen || next === handledFocusNonce) return;
@@ -1251,7 +1267,7 @@ export function ChatPanel({
         </div>
       ) : null}
 
-      <div className="shrink-0 border-t border-hairline px-[12px] py-[10px]">
+      <div data-chat-composer className="shrink-0 border-t border-hairline px-[12px] py-[10px]">
         <Fold open={queuedText !== null}>
           {displayQueued ? (
             <div

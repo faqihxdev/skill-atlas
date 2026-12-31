@@ -22,6 +22,7 @@ import {
 } from "../../shared/utils/files.ts";
 import { closeDetails, focusInspector } from "../../shared/utils/focus.ts";
 import { kindLabel, plural } from "../../shared/utils/format.ts";
+import { sharedNameFolders } from "../../shared/utils/ledger.ts";
 import { canWidenPanel, isPanelWide } from "../../shared/utils/panelWidth.ts";
 import { looseWhenTall } from "../../shared/utils/sticky.ts";
 import {
@@ -343,8 +344,11 @@ export function Inspector({ index, node }: { index: AtlasIndex; node: AtlasNode 
       <div className="-mx-2.5 mt-6 border-t border-hairline pt-2">{dismissedDisclosure}</div>
     ) : null;
 
+  const sharedFolder = sharedNameFolders(index.atlas.nodes, index.atlas).get(shownNode.id) ?? null;
+  const titleLabel = sharedFolder ? `${shownNode.name} (${sharedFolder})` : shownNode.name;
+
   return (
-    <section aria-label={`${kindLabel(shownNode)} ${shownNode.name}`} className="@container">
+    <section aria-label={`${kindLabel(shownNode)} ${titleLabel}`} className="@container">
       {/* Remounts when another card's view takes the panel, so it starts at its top then, and a
           held card keeps its scroll while the next one loads. */}
       <span key={shownNode.id} ref={resetInspectorScroll} hidden />
@@ -370,7 +374,7 @@ export function Inspector({ index, node }: { index: AtlasIndex; node: AtlasNode 
             <h2
               id="inspector-title"
               tabIndex={-1}
-              title={shownNode.name}
+              title={titleLabel}
               className="min-w-0 flex-1 truncate font-display text-[1.0625rem] leading-tight font-semibold tracking-tight text-ink-primary outline-none"
             >
               {shownNode.name}
@@ -405,6 +409,15 @@ export function Inspector({ index, node }: { index: AtlasIndex; node: AtlasNode 
             <X size={16} aria-hidden />
           </IconButton>
         </div>
+        {sharedFolder ? (
+          <p
+            data-inspector-origin
+            title={sharedFolder}
+            className="mt-0.5 truncate pl-[22px] font-mono text-[0.75rem] text-ink-muted"
+          >
+            {sharedFolder}
+          </p>
+        ) : null}
       </header>
 
       {available.length === 1 ? (

@@ -60,6 +60,7 @@ import { groupPath, kindLabel, plural, PROVIDER_LABEL } from "../../shared/utils
 import {
   effectiveFilter,
   orderedSummaryFindings,
+  sharedNameFolders,
   summaryFindings,
 } from "../../shared/utils/ledger.ts";
 import { DUR_BASE, DUR_MID, easeOutSoft, motionMs } from "../../shared/utils/motion.ts";
@@ -215,12 +216,17 @@ function buildItems(
   const push = (item: Item, flags?: Pick<IndexedItem, "quick" | "emptyOnly" | "searchOnly">) =>
     items.push(indexItem(item, flags));
 
+  const sharedFolders = sharedNameFolders(index.atlas.nodes, index.atlas);
+
   for (const node of index.atlas.nodes) {
+    const folder = sharedFolders.get(node.id);
+    const baseHint = (node.kind === "skill" ? groupPath(node) : null) ?? kindLabel(node);
     push({
       id: node.id,
       label: node.name,
       // A skill's group is shown and searched beside it: "Coding workflow / Build".
-      hint: (node.kind === "skill" ? groupPath(node) : null) ?? kindLabel(node),
+      hint: baseHint,
+      ...(folder ? { folder } : {}),
       node,
       rank: node.kind === "skill" ? 0 : 1,
       landing: "details",
@@ -236,6 +242,7 @@ function buildItems(
         id: `${node.id}/${file.path}`,
         label: file.path,
         hint: node.name,
+        ...(folder ? { folder } : {}),
         icon: file.kind === "script" || file.kind === "agent" ? FileCode : FileText,
         rank: 3,
         landing: "details",
@@ -248,14 +255,16 @@ function buildItems(
     }
   }
 
-  for (const finding of index.atlas.findings) {
+  for (const finding of summaryFindings(index.atlas)) {
     if (finding.dismissed) continue;
     const node = index.nodes.get(finding.nodeId);
+    const folder = node ? sharedFolders.get(node.id) : undefined;
     push({
       id: `finding:${finding.id}`,
       label: finding.title,
       detail: plain(finding.detail),
       hint: `${SEVERITY_WORD[finding.severity]}, ${node?.name ?? ""}`,
+      ...(folder ? { folder } : {}),
       severity: finding.severity,
       // A note's file is the node itself, so only its line adds anything.
       ...(finding.file
@@ -274,6 +283,23 @@ function buildItems(
       run: () => {
         rememberOrigin(finding.nodeId);
         openFindingItem(index, finding);
+      },
+    });
+  }
+
+  if (index.atlas.configError) {
+    const newer = index.atlas.configError.status === "unsupported";
+    push({
+      id: "action:review-config-error",
+      label: newer ? "Review newer config.json warning" : "Review configuration error",
+      detail: "Open Preferences to inspect, repair, or reset a config.json problem",
+      hint: "Preferences",
+      severity: newer ? "warning" : "error",
+      icon: TriangleAlert,
+      rank: 4,
+      landing: "preferences",
+      run: () => {
+        window.setTimeout(() => ui().openPreferences(), 0);
       },
     });
   }
@@ -512,15 +538,19 @@ function buildItems(
 
 function buildRecentItems(index: AtlasIndex, recentIds: readonly string[]): Item[] {
   const ui = useUi.getState;
+  const sharedFolders = sharedNameFolders(index.atlas.nodes, index.atlas);
   const items: Item[] = [];
   for (const id of recentIds) {
     if (items.length >= MAX_RECENT_SHOWN) break;
     const node = index.nodes.get(id);
     if (!node) continue;
+    const folder = sharedFolders.get(node.id);
+    const baseHint = (node.kind === "skill" ? groupPath(node) : null) ?? kindLabel(node);
     items.push({
       id: `recent:${node.id}`,
       label: node.name,
-      hint: (node.kind === "skill" ? groupPath(node) : null) ?? kindLabel(node),
+      hint: baseHint,
+      ...(folder ? { folder } : {}),
       node,
       rank: node.kind === "skill" ? 0 : 1,
       landing: "details",
@@ -535,8 +565,10 @@ function buildRecentItems(index: AtlasIndex, recentIds: readonly string[]): Item
 
 function buildContentItems(index: AtlasIndex, hits: SearchHit[], terms: readonly string[]): Item[] {
   const ui = useUi.getState;
+  const sharedFolders = sharedNameFolders(index.atlas.nodes, index.atlas);
   return hits.map((hit) => {
     const node = index.nodes.get(hit.nodeId);
+    const folder = sharedFolders.get(hit.nodeId);
     const file =
       node && hasFiles(node)
         ? node.files.find((candidate) => candidate.path === hit.path)
@@ -544,10 +576,12 @@ function buildContentItems(index: AtlasIndex, hits: SearchHit[], terms: readonly
     const isCode =
       file !== undefined &&
       (file.kind === "script" || file.kind === "agent" || file.kind === "data");
+    const baseHint = hit.nodeKind === "doc" ? "File" : "Skill";
     return {
       id: `content:${hit.nodeId}/${hit.path}`,
       label: hit.nodeName,
-      hint: hit.nodeKind === "doc" ? "File" : "Skill",
+      hint: baseHint,
+      ...(folder ? { folder } : {}),
       location: hit.nodeKind === "doc" ? `line ${hit.line}` : `${hit.path}:${hit.line}`,
       snippet: hit.snippet,
       highlights: hit.highlights,
