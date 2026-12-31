@@ -10,6 +10,7 @@ import {
   lanesOpenAtFirst,
   orderedSummaryFindings,
   sharedNameFolders,
+  summaryFindings,
   type LedgerLane,
 } from "../src/web/shared/utils/ledger.ts";
 import { findingLabels } from "../src/web/shared/utils/findingLabels.ts";
@@ -190,8 +191,30 @@ describe("findingTarget", () => {
         ["unknown-mcp-server", "absent_mcp"],
         ["invocation-mismatch", null],
         ["claude-link-missing", null],
+        ["provider-wiring", "~/.codex/AGENTS.md"],
+        ["claude-only-skill", "~/.claude/skills/local-only"],
       ]),
     );
+  });
+
+  it("hides setup-config-invalid from the summary while the config error banner is showing", () => {
+    const configFinding = {
+      ...finding("cfg", "info", "provider:claude"),
+      rule: "setup-config-invalid",
+    };
+    const all = [configFinding, ...MIXED];
+    expect(summaryFindings({ findings: all })).toHaveLength(all.length);
+    expect(
+      summaryFindings({
+        findings: all,
+        configError: {
+          status: "invalid",
+          file: "config.json",
+          usingDefaults: true,
+          issues: [{ path: "", code: "invalid", message: "bad json" }],
+        },
+      }).map((item) => item.id),
+    ).not.toContain("cfg");
   });
 
   it("keeps a backtick that is part of the path", () => {
@@ -201,6 +224,16 @@ describe("findingTarget", () => {
       detail: "The link to `a`b`c.md` leads nowhere.",
     };
     expect(findingTarget(item)).toBe("a`b`c.md");
+  });
+
+  it("keeps spaces in provider paths instead of cutting at the first space", () => {
+    const item = {
+      ...finding("space", "info", "provider:claude"),
+      rule: "claude-only-skill",
+      detail:
+        "~/.claude/skills/my local skill has no counterpart in the shared skills folder. Only Claude Code loads it.",
+    };
+    expect(findingTarget(item)).toBe("~/.claude/skills/my local skill");
   });
 });
 

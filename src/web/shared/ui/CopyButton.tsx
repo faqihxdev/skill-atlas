@@ -5,7 +5,7 @@ import { Button, IconButton } from "./Button.tsx";
 
 const CONFIRM_MS = 1600;
 
-function useCopy(
+export function useCopy(
   getText: () => string,
   runCopy?: (onCopied: () => void) => void,
 ): { copied: boolean; copy: () => void } {
