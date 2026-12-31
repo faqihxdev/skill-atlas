@@ -754,4 +754,11 @@ describe("renderMermaid initialize and single-parse behavior", () => {
     expect(appliedRoles.get("C")).toBe("terminal");
     expect(appliedBranches.get("e1")).toBe("yes");
   });
+
+  it("wraps long edge labels cleanly onto balanced lines without blocking pill shrinking", () => {
+    expect(FLOWCHART_CSS).toContain("max-width: 96px !important;");
+    expect(FLOWCHART_CSS).toContain("white-space: normal !important;");
+    expect(FLOWCHART_CSS).toContain("text-wrap: balance;");
+    expect(FLOWCHART_CSS).not.toContain("width: max-content !important");
+  });
 });

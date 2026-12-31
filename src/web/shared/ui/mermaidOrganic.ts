@@ -8,9 +8,13 @@ import {
   placeEdgeLabels,
   type PlacedBox,
   type Point,
+  type PortSpec,
+  spreadPorts,
 } from "../utils/organicLayout.ts";
 import { flattenPath } from "../utils/svgPath.ts";
 import { ORGANIC_LAYOUT } from "./mermaidPreload.ts";
+
+export { spreadPorts, type PortSpec };
 
 type MermaidNode = LayoutData["nodes"][number];
 type BoxNode = Extract<MermaidNode, { isGroup: false }>;
@@ -139,122 +143,6 @@ export function branchOf(label: unknown): "yes" | "no" | null {
   return word === "yes" || word === "no" ? word : null;
 }
 
-const PORT_GAP = 14;
-
-export interface PortSpec {
-  nodeId: string;
-  box: Pick<PlacedBox, "x" | "y" | "width" | "height" | "shape">;
-  isCylinder?: boolean | undefined;
-  hit: Point;
-  /** Nearby curve point used to sort ports along a face in non-crossing order. */
-  guide: Point;
-}
-
-type Face = "top" | "bottom" | "left" | "right";
-
-function portFace(
-  box: Pick<PlacedBox, "x" | "y" | "width" | "height" | "shape">,
-  hit: Point,
-): Face | null {
-  const dx = hit.x - box.x;
-  const dy = hit.y - box.y;
-  const a = Math.max(1e-6, box.width / 2);
-  const b = Math.max(1e-6, box.height / 2);
-  if (box.shape === "box") {
-    if (Math.abs(dx) / a >= Math.abs(dy) / b) return dx >= 0 ? "right" : "left";
-    return dy >= 0 ? "bottom" : "top";
-  }
-  if (box.shape === "hexagon") {
-    const inset = Math.min(box.height / 4, box.width / 2);
-    if (Math.abs(dx) <= a - inset + 0.5 && Math.abs(dy) >= b - 1.5) {
-      return dy >= 0 ? "bottom" : "top";
-    }
-  }
-  return null;
-}
-
-/**
- * Spreads ports that crowd onto the same straight face of a box so arrowheads and departing lines
- * stay at least `PORT_GAP` apart whenever the face has room, keeping non-crossing order.
- */
-export function spreadPorts(ports: readonly PortSpec[]): Point[] {
-  const out = ports.map((port) => ({ ...port.hit }));
-  const groups = new Map<string, { index: number; port: PortSpec; face: Face }[]>();
-  ports.forEach((port, index) => {
-    const face = portFace(port.box, port.hit);
-    if (!face) return;
-    const key = `${port.nodeId}\u0000${face}`;
-    const list = groups.get(key);
-    if (list) list.push({ index, port, face });
-    else groups.set(key, [{ index, port, face }]);
-  });
-
-  for (const list of groups.values()) {
-    if (list.length < 2) continue;
-    const first = list[0];
-    if (!first) continue;
-    const { box, isCylinder } = first.port;
-    const horizontal = first.face === "top" || first.face === "bottom";
-    let min: number;
-    let max: number;
-    if (horizontal) {
-      const inset = box.shape === "hexagon" ? Math.min(box.height / 4, box.width / 2) + 6 : 10;
-      min = box.x - box.width / 2 + inset;
-      max = box.x + box.width / 2 - inset;
-    } else {
-      const topPad = isCylinder ? 14 : 8;
-      const bottomPad = isCylinder ? 12 : 8;
-      min = box.y - box.height / 2 + topPad;
-      max = box.y + box.height / 2 - bottomPad;
-    }
-    if (max <= min) continue;
-
-    list.sort((a, b) => {
-      const ag = horizontal ? a.port.guide.x : a.port.guide.y;
-      const bg = horizontal ? b.port.guide.x : b.port.guide.y;
-      const ah = horizontal ? a.port.hit.x : a.port.hit.y;
-      const bh = horizontal ? b.port.hit.x : b.port.hit.y;
-      return ag - bg || ah - bh;
-    });
-
-    const spacing = Math.min(PORT_GAP, (max - min) / (list.length - 1));
-    const coords = list.map((item) =>
-      Math.max(min, Math.min(max, horizontal ? item.port.hit.x : item.port.hit.y)),
-    );
-    for (let pass = 0; pass < 4; pass++) {
-      for (let i = 1; i < coords.length; i++) {
-        const prev = coords[i - 1] ?? min;
-        const curr = coords[i] ?? min;
-        const deficit = prev + spacing - curr;
-        if (deficit > 1e-6) {
-          coords[i - 1] = Math.max(min, prev - deficit / 2);
-          coords[i] = Math.min(max, curr + deficit / 2);
-        }
-      }
-      for (let i = 1; i < coords.length; i++) {
-        coords[i] = Math.max(coords[i] ?? min, (coords[i - 1] ?? min) + spacing);
-      }
-      const over = (coords.at(-1) ?? max) - max;
-      if (over > 0) {
-        for (let i = coords.length - 1; i >= 0; i--) {
-          coords[i] = Math.max(min, (coords[i] ?? min) - over);
-          if (i > 0 && (coords[i] ?? min) - (coords[i - 1] ?? min) < spacing) {
-            coords[i - 1] = (coords[i] ?? min) - spacing;
-          }
-        }
-      }
-    }
-    list.forEach((item, at) => {
-      const target = out[item.index];
-      const coord = coords[at];
-      if (!target || coord === undefined) return;
-      if (horizontal) target.x = coord;
-      else target.y = coord;
-    });
-  }
-  return out;
-}
-
 /** The box shape and padding drawn for a node: decisions as compact hexagons, steps rounded. */
 function shaped(raw: BoxNode, wrappingWidth: number | undefined): BoxNode {
   const node: BoxNode = { ...raw };
@@ -276,8 +164,11 @@ function shaped(raw: BoxNode, wrappingWidth: number | undefined): BoxNode {
  * A label that wraps fills the full wrapping width, which leaves air beside lines that end short.
  * This is the width of its widest line when that is narrower, or null for a label that fits.
  */
-function widestWrappedLine(element: Element | null): number | null {
-  const div = element?.querySelector(".label foreignObject > div");
+function widestWrappedLine(
+  element: Element | null,
+  selector = ".label foreignObject > div",
+): number | null {
+  const div = element?.querySelector(selector);
   if (!(div instanceof HTMLElement)) return null;
   const lines: { top: number; bottom: number; left: number; right: number }[] = [];
   const range = document.createRange();
@@ -385,6 +276,38 @@ async function render(data: LayoutData, svg: SVG, helpers: InternalHelpers): Pro
     } else {
       measured.set(node.id, { node, element, ...bboxOf(domNode) });
     }
+  }
+
+  // An edge label that wrapped fills its max-width; hug its widest wrapped line so the layout
+  // reserves and the pill masks only the text width. Batched reads first, then batched writes.
+  const pills = edgeElements.flatMap((element) => {
+    const pill = element?.querySelector(":scope > .labelBkg");
+    const widest = widestWrappedLine(element ?? null, ":scope > .labelBkg");
+    if (!element || !(pill instanceof HTMLElement) || widest === null) return [];
+    const before = pill.getBoundingClientRect();
+    const style = getComputedStyle(pill);
+    const padX =
+      (Number.parseFloat(style.paddingLeft) || 0) + (Number.parseFloat(style.paddingRight) || 0);
+    return [{ element, pill, widest, padX, before }];
+  });
+  for (const { pill, widest, padX } of pills) {
+    pill.style.width = `${Math.ceil(widest + padX) + 1}px`;
+  }
+  const hugged = pills.map(({ element, pill, before }) => ({
+    element,
+    pill,
+    before,
+    after: pill.getBoundingClientRect(),
+  }));
+  for (const { element, pill, before, after } of hugged) {
+    // Revert if subpixel rounding caused an extra line wrap.
+    const box = after.height > before.height + 1 ? ((pill.style.width = ""), before) : after;
+    element.setAttribute("width", `${box.width}`);
+    element.setAttribute("height", `${box.height}`);
+    element.parentElement?.setAttribute(
+      "transform",
+      `translate(${-box.width / 2}, ${-box.height / 2})`,
+    );
   }
 
   const labels = new Map<MermaidEdge, { width: number; height: number }>();
@@ -529,7 +452,7 @@ async function render(data: LayoutData, svg: SVG, helpers: InternalHelpers): Pro
         box: startBox,
         isCylinder: DATA.test((start as { shape?: string }).shape ?? ""),
         hit: startIntersect.call(start, firstInner),
-        guide: { x: endBox.x, y: endBox.y },
+        guide: firstInner,
       });
       endPortIndex = ports.length;
       ports.push({
@@ -537,7 +460,7 @@ async function render(data: LayoutData, svg: SVG, helpers: InternalHelpers): Pro
         box: endBox,
         isCylinder: DATA.test((end as { shape?: string }).shape ?? ""),
         hit: endIntersect.call(end, lastInner),
-        guide: { x: startBox.x, y: startBox.y },
+        guide: lastInner,
       });
     }
     prepared.push({

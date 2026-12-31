@@ -1381,4 +1381,286 @@ describe("edge labels on drawn lines", () => {
       }
     }
   });
+
+  it("lays out folded parallel branches without crossings (ship workflow)", () => {
+    const input: OrganicInput = {
+      nodes: [
+        { id: "B", width: 86, height: 27, shape: "box" },
+        { id: "P", width: 77, height: 25, shape: "hexagon" },
+        { id: "RL", width: 75, height: 27, shape: "box" },
+        { id: "D", width: 124, height: 25, shape: "hexagon" },
+        { id: "PR", width: 75, height: 27, shape: "box" },
+        { id: "RP", width: 75, height: 27, shape: "box" },
+        { id: "M", width: 58, height: 27, shape: "box" },
+        { id: "C", width: 60, height: 27, shape: "box" },
+        { id: "X", width: 111, height: 27, shape: "box" },
+        { id: "L", width: 123, height: 42, shape: "box" },
+      ],
+      edges: [
+        { id: "e0", source: "B", target: "P" },
+        { id: "e1", source: "P", target: "RL", labelWidth: 22, labelHeight: 15 },
+        { id: "e2", source: "RL", target: "L" },
+        { id: "e3", source: "L", target: "D" },
+        { id: "e4", source: "P", target: "PR", labelWidth: 19, labelHeight: 15 },
+        { id: "e5", source: "PR", target: "RP" },
+        { id: "e6", source: "RP", target: "M" },
+        { id: "e7", source: "M", target: "D" },
+        { id: "e8", source: "D", target: "C", labelWidth: 19, labelHeight: 15 },
+        { id: "e9", source: "D", target: "X", labelWidth: 22, labelHeight: 15 },
+        { id: "e10", source: "X", target: "C" },
+      ],
+      options: { direction: "TD" },
+    };
+    const layout = layoutOrganic(input);
+    expect(overlaps(layout)).toEqual([]);
+    const endsById = new Map(input.edges.map((e) => [e.id, e]));
+    const turn = (a: Point, b: Point, c: Point) =>
+      (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x);
+    const cross = (a: Point, b: Point, c: Point, d: Point) =>
+      Math.max(a.x, b.x) >= Math.min(c.x, d.x) &&
+      Math.max(c.x, d.x) >= Math.min(a.x, b.x) &&
+      Math.max(a.y, b.y) >= Math.min(c.y, d.y) &&
+      Math.max(c.y, d.y) >= Math.min(a.y, b.y) &&
+      turn(c, d, a) * turn(c, d, b) < 0 &&
+      turn(a, b, c) * turn(a, b, d) < 0;
+    let crossings = 0;
+    for (let i = 0; i < layout.edges.length; i += 1) {
+      const a = layout.edges[i]!;
+      const ea = endsById.get(a.id)!;
+      for (let j = i + 1; j < layout.edges.length; j += 1) {
+        const b = layout.edges[j]!;
+        const eb = endsById.get(b.id)!;
+        if (
+          ea.source === eb.source ||
+          ea.source === eb.target ||
+          ea.target === eb.source ||
+          ea.target === eb.target
+        ) {
+          continue;
+        }
+        for (let ia = 1; ia < a.points.length; ia += 1) {
+          for (let ib = 1; ib < b.points.length; ib += 1) {
+            if (cross(a.points[ia - 1]!, a.points[ia]!, b.points[ib - 1]!, b.points[ib]!)) {
+              crossings += 1;
+            }
+          }
+        }
+      }
+    }
+    expect(crossings).toBe(0);
+  });
+
+  it("keeps multi-line fan edge labels off sibling arrows", () => {
+    const input: OrganicInput = {
+      nodes: [
+        { id: "Q", width: 136, height: 25, shape: "hexagon" },
+        { id: "H", width: 126, height: 42, shape: "box" },
+        { id: "V", width: 132, height: 42, shape: "box" },
+        { id: "P", width: 132, height: 42, shape: "box" },
+        { id: "S", width: 115, height: 42, shape: "box" },
+        { id: "R", width: 118, height: 73, shape: "box" },
+      ],
+      edges: [
+        { id: "e0", source: "Q", target: "H", labelWidth: 63, labelHeight: 15 },
+        { id: "e1", source: "Q", target: "V", labelWidth: 82, labelHeight: 29 },
+        { id: "e2", source: "Q", target: "H", labelWidth: 71, labelHeight: 29 },
+        { id: "e3", source: "Q", target: "P", labelWidth: 68, labelHeight: 29 },
+        { id: "e4", source: "H", target: "S" },
+        { id: "e5", source: "V", target: "S" },
+        { id: "e6", source: "P", target: "S" },
+        { id: "e7", source: "S", target: "R" },
+      ],
+      options: { direction: "TD" },
+    };
+    const layout = layoutOrganic(input);
+    expect(overlaps(layout)).toEqual([]);
+    const edgeById = new Map(input.edges.map((e) => [e.id, e]));
+    for (const labelled of layout.edges) {
+      const meta = edgeById.get(labelled.id);
+      if (!meta?.labelWidth || !meta.labelHeight) continue;
+      const boxRect: Rect = {
+        left: labelled.label.x - meta.labelWidth / 2,
+        right: labelled.label.x + meta.labelWidth / 2,
+        top: labelled.label.y - meta.labelHeight / 2,
+        bottom: labelled.label.y + meta.labelHeight / 2,
+      };
+      for (const other of layout.edges) {
+        if (other.id === labelled.id) continue;
+        const inner = other.points.slice(1, -1);
+        const hit = inner.some((pt, at) => {
+          const next = inner[at + 1];
+          return next !== undefined && hitsRect(pt, next, boxRect);
+        });
+        expect(hit, `label ${labelled.id} must clear sibling edge ${other.id}`).toBe(false);
+      }
+    }
+  });
+
+  it("tucks a secondary disconnected component into the main piece's footprint pocket", () => {
+    const input: OrganicInput = {
+      nodes: [
+        { id: "K", width: 102, height: 42, shape: "box" },
+        { id: "R", width: 64, height: 27, shape: "box" },
+        { id: "P", width: 104, height: 27, shape: "box" },
+        { id: "B", width: 81, height: 27, shape: "box" },
+        { id: "A", width: 90, height: 25, shape: "hexagon" },
+        { id: "L", width: 98, height: 27, shape: "box" },
+        { id: "X", width: 87, height: 21, shape: "box" },
+        { id: "E", width: 133, height: 42, shape: "box" },
+      ],
+      edges: [
+        { id: "e0", source: "K", target: "R" },
+        { id: "e1", source: "R", target: "P" },
+        { id: "e2", source: "P", target: "B" },
+        { id: "e3", source: "B", target: "A" },
+        { id: "e4", source: "A", target: "P", labelWidth: 19, labelHeight: 15 },
+        { id: "e5", source: "A", target: "L", labelWidth: 22, labelHeight: 15 },
+        { id: "e6", source: "L", target: "P" },
+        { id: "e7", source: "X", target: "E" },
+      ],
+      options: { direction: "TD" },
+    };
+    const layout = layoutOrganic(input);
+    expect(overlaps(layout)).toEqual([]);
+    const main = layout.nodes.filter((item) => !["X", "E"].includes(item.id));
+    const exit = layout.nodes.filter((item) => ["X", "E"].includes(item.id));
+    let minGap = Number.POSITIVE_INFINITY;
+    for (const a of main) {
+      const ra = rectOf(a);
+      for (const b of exit) {
+        const rb = rectOf(b);
+        const gx = Math.max(0, Math.max(ra.left - rb.right, rb.left - ra.right));
+        const gy = Math.max(0, Math.max(ra.top - rb.bottom, rb.top - ra.bottom));
+        minGap = Math.min(minGap, Math.hypot(gx, gy));
+      }
+    }
+    expect(minGap).toBeLessThan(40);
+    expect(layout.height).toBeLessThan(260);
+  });
+
+  it("stays crossing-free across fixed-seed size jitter and source-order shuffles", () => {
+    let seed = 1337;
+    const rand = () => {
+      seed = (seed * 1664525 + 1013904223) >>> 0;
+      return seed / 4294967296;
+    };
+    const baseNodes: OrganicNodeInput[] = [
+      { id: "B", width: 86, height: 27, shape: "box" },
+      { id: "P", width: 77, height: 25, shape: "hexagon" },
+      { id: "RL", width: 75, height: 27, shape: "box" },
+      { id: "D", width: 124, height: 25, shape: "hexagon" },
+      { id: "PR", width: 75, height: 27, shape: "box" },
+      { id: "RP", width: 75, height: 27, shape: "box" },
+      { id: "M", width: 58, height: 27, shape: "box" },
+      { id: "C", width: 60, height: 27, shape: "box" },
+      { id: "X", width: 111, height: 27, shape: "box" },
+      { id: "L", width: 123, height: 42, shape: "box" },
+    ];
+    const baseEdges: OrganicEdgeInput[] = [
+      { id: "e0", source: "B", target: "P" },
+      { id: "e1", source: "P", target: "RL", labelWidth: 22, labelHeight: 15 },
+      { id: "e2", source: "RL", target: "L" },
+      { id: "e3", source: "L", target: "D" },
+      { id: "e4", source: "P", target: "PR", labelWidth: 19, labelHeight: 15 },
+      { id: "e5", source: "PR", target: "RP" },
+      { id: "e6", source: "RP", target: "M" },
+      { id: "e7", source: "M", target: "D" },
+      { id: "e8", source: "D", target: "C", labelWidth: 19, labelHeight: 15 },
+      { id: "e9", source: "D", target: "X", labelWidth: 22, labelHeight: 15 },
+      { id: "e10", source: "X", target: "C" },
+    ];
+    const turn = (a: Point, b: Point, c: Point) =>
+      (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x);
+    const cross = (a: Point, b: Point, c: Point, d: Point) =>
+      Math.max(a.x, b.x) >= Math.min(c.x, d.x) &&
+      Math.max(c.x, d.x) >= Math.min(a.x, b.x) &&
+      Math.max(a.y, b.y) >= Math.min(c.y, d.y) &&
+      Math.max(c.y, d.y) >= Math.min(a.y, b.y) &&
+      turn(c, d, a) * turn(c, d, b) < 0 &&
+      turn(a, b, c) * turn(a, b, d) < 0;
+
+    for (let variant = 0; variant < 8; variant += 1) {
+      let nodes = baseNodes.map((item) => ({
+        ...item,
+        width: Math.round(item.width * (0.88 + rand() * 0.24)),
+        height: Math.round(item.height * (0.88 + rand() * 0.24)),
+      }));
+      let edges = [...baseEdges];
+      if (variant >= 4) {
+        nodes = [...nodes].sort(() => rand() - 0.5);
+        edges = [...edges].sort(() => rand() - 0.5);
+      }
+      const layout = layoutOrganic({ nodes, edges, options: { direction: "TD" } });
+      expect(overlaps(layout), `variant ${variant} overlaps`).toEqual([]);
+      const endsById = new Map(edges.map((e) => [e.id, e]));
+      let crossings = 0;
+      for (let i = 0; i < layout.edges.length; i += 1) {
+        const a = layout.edges[i]!;
+        const ea = endsById.get(a.id)!;
+        for (let j = i + 1; j < layout.edges.length; j += 1) {
+          const b = layout.edges[j]!;
+          const eb = endsById.get(b.id)!;
+          if (
+            ea.source === eb.source ||
+            ea.source === eb.target ||
+            ea.target === eb.source ||
+            ea.target === eb.target
+          ) {
+            continue;
+          }
+          for (let ia = 1; ia < a.points.length; ia += 1) {
+            for (let ib = 1; ib < b.points.length; ib += 1) {
+              if (cross(a.points[ia - 1]!, a.points[ia]!, b.points[ib - 1]!, b.points[ib]!)) {
+                crossings += 1;
+              }
+            }
+          }
+        }
+      }
+      expect(crossings, `variant ${variant} crossings`).toBe(0);
+    }
+  });
+
+  it("flips a subgraph's contents when doing so removes cross-boundary crossings", () => {
+    const input: OrganicInput = {
+      nodes: [
+        group("g1"),
+        box("a1", 90, 32, "g1"),
+        box("a2", 90, 32, "g1"),
+        group("g2"),
+        box("b1", 90, 32, "g2"),
+        box("b2", 90, 32, "g2"),
+      ],
+      edges: [
+        { id: "i1", source: "a1", target: "a2" },
+        { id: "i2", source: "b1", target: "b2" },
+        { id: "x1", source: "a1", target: "b2" },
+        { id: "x2", source: "a2", target: "b1" },
+      ],
+      options: { direction: "LR" },
+    };
+    const layout = layoutOrganic(input);
+    expect(overlaps(layout)).toEqual([]);
+    const x1 = layout.edges.find((item) => item.id === "x1");
+    const x2 = layout.edges.find((item) => item.id === "x2");
+    if (!x1 || !x2) throw new Error("Expected cross edges");
+    const turn = (a: Point, b: Point, c: Point) =>
+      (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x);
+    const cross = (a: Point, b: Point, c: Point, d: Point) =>
+      Math.max(a.x, b.x) >= Math.min(c.x, d.x) &&
+      Math.max(c.x, d.x) >= Math.min(a.x, b.x) &&
+      Math.max(a.y, b.y) >= Math.min(c.y, d.y) &&
+      Math.max(c.y, d.y) >= Math.min(a.y, b.y) &&
+      turn(c, d, a) * turn(c, d, b) < 0 &&
+      turn(a, b, c) * turn(a, b, d) < 0;
+    let crossings = 0;
+    for (let ia = 1; ia < x1.points.length; ia += 1) {
+      for (let ib = 1; ib < x2.points.length; ib += 1) {
+        if (cross(x1.points[ia - 1]!, x1.points[ia]!, x2.points[ib - 1]!, x2.points[ib]!)) {
+          crossings += 1;
+        }
+      }
+    }
+    expect(crossings).toBe(0);
+  });
 });
