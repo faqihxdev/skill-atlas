@@ -61,7 +61,7 @@ import { breakAfterSlashes } from "../../shared/ui/PathText.tsx";
 import { ScrollBox } from "../../shared/ui/ScrollBox.tsx";
 import { Tip } from "../../shared/ui/Tip.tsx";
 import { useHasVisibleUndo } from "../../shared/ui/Toasts.tsx";
-import type { AtlasIndex } from "../../shared/utils/atlasIndex.ts";
+import { isEmptyAtlas, type AtlasIndex } from "../../shared/utils/atlasIndex.ts";
 import { executeChatAction } from "../../shared/utils/chatActions.ts";
 import { defaultFile } from "../../shared/utils/files.ts";
 import { CHAT_TOGGLE, focusFirstSoon, focusSoon } from "../../shared/utils/focus.ts";
@@ -1101,7 +1101,7 @@ export function ChatPanel({
     </header>
   ) : null;
 
-  const emptyAtlas = index.atlas.nodes.length === 0;
+  const emptyAtlas = isEmptyAtlas(index.atlas.nodes);
   const hasDraft = draft.trim().length > 0;
   const starters = emptyAtlas
     ? hasDraft

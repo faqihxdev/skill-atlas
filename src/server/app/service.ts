@@ -1052,7 +1052,17 @@ export class AtlasService {
             (entry) =>
               !entry.name.startsWith(".") && (entry.isDirectory() || entry.isSymbolicLink()),
           )
-          .map((entry) => exists(path.join(dir, entry.name, "SKILL.md"))),
+          .map(async (entry) => {
+            const skillDir = path.join(dir, entry.name);
+            if (!(await exists(path.join(skillDir, "SKILL.md")))) return false;
+            if (
+              entry.name === "skill-atlas-setup" &&
+              (await exists(path.join(skillDir, ".skill-atlas-install.json")))
+            ) {
+              return false;
+            }
+            return true;
+          }),
       );
       return found.filter(Boolean).length;
     };

@@ -99,3 +99,18 @@ export function countBySeverity(findings: readonly Finding[]): Record<Severity, 
   for (const finding of findings) counts[finding.severity] += 1;
   return counts;
 }
+
+/** True for Skill Atlas's own bundled setup skill installed by `install-skill`. */
+function isBundledSetupSkill(node: AtlasNode): boolean {
+  return node.kind === "skill" && node.bundled === true;
+}
+
+/** True when the atlas contains no user setup beyond Skill Atlas's own bundled setup skill. */
+export function isEmptyAtlas(nodes: readonly AtlasNode[]): boolean {
+  return !nodes.some((node) => !isBundledSetupSkill(node));
+}
+
+/** True when the atlas contains at least one user skill (excluding the bundled setup skill). */
+export function hasUserSkills(nodes: readonly AtlasNode[]): boolean {
+  return nodes.some((node) => node.kind === "skill" && !isBundledSetupSkill(node));
+}

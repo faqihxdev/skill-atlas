@@ -8,6 +8,7 @@ import type { AuditOptions, BrokenRef, ScanResult } from "../../shared/model.ts"
 
 /** True for Skill Atlas's own bundled setup skill installed by `install-skill`. */
 function isBundledSetupSkill(skill: SkillNode, home: string): boolean {
+  if (skill.bundled === true) return true;
   if (skill.name !== "skill-atlas-setup") return false;
   return existsSync(path.join(expandTilde(skill.path, home), ".skill-atlas-install.json"));
 }
@@ -562,6 +563,7 @@ export function audit(scan: ScanResult, options: AuditOptions = scan.plan.audit)
   const bundledIds = new Set(
     skills.filter((skill) => isBundledSetupSkill(skill, scan.roots.home)).map((skill) => skill.id),
   );
+  const userSkills = skills.filter((skill) => !bundledIds.has(skill.id));
   // With a config unread, "no provider has this server" would be a guess.
   const serversUnknown = scan.facts.unreadableConfigs.some((config) =>
     config.affects.includes("MCP servers"),
@@ -578,6 +580,6 @@ export function audit(scan: ScanResult, options: AuditOptions = scan.plan.audit)
   registryChecks(findings, scan, skills, options);
   providerChecks(findings, scan, skills, options);
   mcpChecks(findings, scan, serversUnknown, options);
-  setupHints(findings, scan, skills, options);
+  setupHints(findings, scan, userSkills, options);
   return findings.list();
 }

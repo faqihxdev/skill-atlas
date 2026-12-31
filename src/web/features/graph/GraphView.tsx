@@ -28,6 +28,8 @@ import { useVisibleToastKey } from "../../shared/ui/Toasts.tsx";
 import {
   countBySeverity,
   countProblems,
+  hasUserSkills,
+  isEmptyAtlas,
   matchesHighlight,
   type AtlasIndex,
 } from "../../shared/utils/atlasIndex.ts";
@@ -89,6 +91,7 @@ import { clearNames, isNameCovered, topShift, type TopRoom } from "./topRoom.ts"
 
 const NODE_TYPES = { card: AtlasCard, lane: LaneLabel, frame: GroupFrame };
 /** Links are drawn by EdgeLayer, so React Flow gets none. */
+const NO_NODES: Node[] = [];
 const NO_EDGES: Edge[] = [];
 const EMPTY_HANDLES: NodeHandle[] = [];
 /**
@@ -1769,7 +1772,8 @@ function GraphCanvas({
     }
   };
 
-  const noSkills = !index.atlas.nodes.some((node) => node.kind === "skill");
+  const emptyAtlas = isEmptyAtlas(index.atlas.nodes);
+  const noSkills = !hasUserSkills(index.atlas.nodes);
   const chromeLayoutKey = `${chatPlace ?? ""}|${chatLayout.mapWidth}|${chatLayout.mapHeight}|${chatLayout.width}|${chatLayout.height}|${chatLayout.covers?.width ?? 0}|${chatLayout.covers?.height ?? 0}|${panelExpanded ? 1 : 0}|${resizeNonce}|${mapFocus?.kind ?? ""}|${noSkills ? 1 : 0}`;
   useOnChange(chromeLayoutKey, invalidateMapChrome);
 
@@ -2131,7 +2135,7 @@ function GraphCanvas({
       >
         <ReactFlow
           ref={bindFlowEnter}
-          nodes={nodes}
+          nodes={emptyAtlas ? NO_NODES : nodes}
           edges={NO_EDGES}
           nodeTypes={NODE_TYPES}
           onInit={(instance) => void initialView(instance)}
@@ -2190,7 +2194,7 @@ function GraphCanvas({
       >
         <div
           className={`pointer-events-auto max-w-full shrink-0 transition-opacity duration-(--dur-base) ${
-            ready || index.atlas.nodes.length === 0 ? "opacity-100" : "opacity-0"
+            ready || emptyAtlas ? "opacity-100" : "opacity-0"
           }`}
         >
           <GraphControls
@@ -2205,7 +2209,7 @@ function GraphCanvas({
         {chatLayout.presentation === "mobile-tab" ? null : (
           <>
             {/* An empty machine gets the centred setup card instead. */}
-            {noSkills && index.atlas.nodes.length > 0 ? (
+            {noSkills && !emptyAtlas ? (
               <div data-map-notice className="min-w-0 max-w-full">
                 <NoSkillsOnMap index={index} />
               </div>
@@ -2229,8 +2233,7 @@ function GraphCanvas({
 export function MobileMapNotice({ index }: { index: AtlasIndex }) {
   const mapFocus = useUi((state) => state.mapFocus);
   const selectedId = useUi((state) => state.selectedId);
-  const noSkillsInInspector =
-    selectedId !== null && !index.atlas.nodes.some((node) => node.kind === "skill");
+  const noSkillsInInspector = selectedId !== null && !hasUserSkills(index.atlas.nodes);
   const open = mapFocus !== null || noSkillsInInspector;
   return (
     <div className="shrink-0 md:hidden">
