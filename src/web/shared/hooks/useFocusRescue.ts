@@ -42,8 +42,8 @@ function ownFindingSelector(target: HTMLElement): string | null {
 
 /**
  * Tracks the last focused control inside the side panel or map toolbar. When a live atlas refresh
- * unmounts it (for example, a finding dismissed from another tab or the last problem clearing
- * while Highlight on map has focus) and drops focus to `document.body`, moves focus to a surviving
+ * unmounts it or folds it away (for example, a finding dismissed from another tab or the last
+ * problem clearing while Highlight on map has focus) and drops focus to `document.body`, moves focus to a surviving
  * neighbour without racing local action focus restores.
  */
 export function useFocusRescue(index: AtlasIndex | null): void {
@@ -56,12 +56,17 @@ export function useFocusRescue(index: AtlasIndex | null): void {
       if (target instanceof HTMLElement && target.closest("aside")) {
         lastFocus.current = { element: target, region: "panel" };
         const selectors = [ownFindingSelector(target)];
-        // The row's neighbour, then that of each item, lane or group around it.
+        // The row's neighbour, then that of each item, lane or group around it. A lane or group
+        // that only folded shut still has its own header, which comes before its neighbour.
         for (
           let row = target.closest("li");
           row !== null;
           row = row.parentElement?.closest("li") ?? null
         ) {
+          const header = row.matches("[data-finding-group]")
+            ? row.querySelector("[data-finding-group-toggle]")
+            : null;
+          if (header) selectors.push(findingStopSelector(header));
           selectors.push(stopSelectorFrom(row.nextElementSibling ?? row.previousElementSibling));
         }
         lastNeighbourSelectors.current = selectors;
@@ -98,7 +103,8 @@ export function useFocusRescue(index: AtlasIndex | null): void {
   useEffect(() => {
     if (onAtlasCommitted(index?.atlas ?? null)) return;
     const previous = lastFocus.current;
-    if (!previous || previous.element.isConnected) return;
+    if (!previous) return;
+    if (previous.element.isConnected && !previous.element.closest("[inert]")) return;
     const neighbourSelectors = lastNeighbourSelectors.current;
     let frame1 = 0;
     let frame2 = 0;

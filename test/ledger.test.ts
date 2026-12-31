@@ -1,23 +1,34 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { audit } from "../src/server/features/audit/checks.ts";
 import { scan } from "../src/server/features/scan/scan.ts";
+import { scanWorkspace } from "../src/server/features/scan/workspace.ts";
+import type { ScanResult } from "../src/server/shared/model.ts";
 import type { AtlasNode, Finding, Severity } from "../src/shared/atlas.ts";
 import {
   buildLedger,
   findingTarget,
   lanesOpenAtFirst,
   orderedSummaryFindings,
+  sharedNameFolders,
   type LedgerLane,
 } from "../src/web/shared/utils/ledger.ts";
+import { findingLabels } from "../src/web/shared/utils/findingLabels.ts";
 import { createFixture, type Fixture } from "./fixture.ts";
 
 let fixture: Fixture;
 let nodes: ReadonlyMap<string, AtlasNode>;
 let scanned: Finding[];
+let result: ScanResult;
 
 beforeAll(async () => {
   fixture = await createFixture();
-  const result = await scan(fixture.roots);
+  await fixture.write(
+    ".agents/skills/delta/references/ab`cd.md",
+    "# Notes\n\nSee `~/nowhere/gone.txt`, [this](missing.md) and `mcp__absent_mcp__run`.\n",
+  );
+  await fixture.write("code/app/.claude/skills/alpha/SKILL.md", "---\nname: alpha\n---\n");
+  await fixture.write("code/app/AGENTS.md", "# App\n");
+  result = await scan(fixture.roots);
   nodes = new Map(result.nodes.map((node) => [node.id, node]));
   scanned = audit(result).map((finding) => ({ ...finding, dismissed: false }));
 });
@@ -174,9 +185,58 @@ describe("findingTarget", () => {
         ["broken-link", "references/missing.md"],
         ["broken-file-reference", "scripts/run.ps1"],
         ["unreferenced-file", "references/orphan.md"],
+        ["unreferenced-file", "references/ab`cd.md"],
+        ["missing-path", "~/nowhere/gone.txt"],
+        ["unknown-mcp-server", "absent_mcp"],
         ["invocation-mismatch", null],
         ["claude-link-missing", null],
       ]),
     );
+  });
+
+  it("keeps a backtick that is part of the path", () => {
+    const item = {
+      ...finding("x", "warning", "skill:alpha"),
+      rule: "broken-link",
+      detail: "The link to `a`b`c.md` leads nowhere.",
+    };
+    expect(findingTarget(item)).toBe("a`b`c.md");
+  });
+});
+
+describe("findingLabels", () => {
+  it("names the source file only when it is not the item's main file", () => {
+    const source = (nodeId: string, file: string | null) =>
+      findingLabels(nodes.get(nodeId), { ...finding("x", "warning", nodeId), file, line: 3 })
+        .source;
+    expect(source("skill:alpha", "references/guide.md")).toBe("guide.md");
+    expect(source("skill:alpha", "SKILL.md")).toBeNull();
+    expect(source("doc:REGISTRY.md", "REGISTRY.md")).toBeNull();
+    expect(source("doc:notes/setup.md", "setup.md")).toBeNull();
+    expect(source("skill:alpha", null)).toBeNull();
+  });
+});
+
+describe("sharedNameFolders", () => {
+  it("tells items of one name apart by folder, and leaves unique names alone", async () => {
+    const path = `${fixture.home}/code/app`;
+    const layer = await scanWorkspace(result, {
+      id: "app",
+      name: "app",
+      path,
+      source: "config",
+      exists: true,
+    });
+    const atlas = { home: fixture.home, scope: { id: "app", name: "app", path } };
+    const skills = layer.result.nodes.filter((node) => node.kind === "skill");
+    expect(Object.fromEntries(sharedNameFolders(skills, atlas))).toEqual({
+      "skill:alpha": "~/.agents/skills",
+      "skill:@app/alpha": "app/.claude/skills",
+    });
+    const docs = layer.result.nodes.filter((node) => node.kind === "doc");
+    expect(Object.fromEntries(sharedNameFolders(docs, atlas))).toEqual({
+      "doc:AGENTS.md": "~/.agents",
+      "doc:@app/AGENTS.md": "app",
+    });
   });
 });

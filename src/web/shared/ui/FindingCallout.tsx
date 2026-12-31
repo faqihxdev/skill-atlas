@@ -8,6 +8,7 @@ import {
   findingGroupSelector,
   findingSelector,
   focusAfterAtlas,
+  UNDO_FALLBACKS,
   focusInspector,
 } from "../utils/focus.ts";
 import { laneStop, orderedSummaryFindings } from "../utils/ledger.ts";
@@ -161,7 +162,7 @@ export function dismissOpenFinding(index: AtlasIndex, finding: Finding): void {
           return;
         }
       }
-      focusAfterAtlas([findingSelector(finding.id), ...undoFocus], (atlas) => {
+      focusAfterAtlas([findingSelector(finding.id), ...undoFocus, ...UNDO_FALLBACKS], (atlas) => {
         const item = atlas.findings.find((candidate) => candidate.id === finding.id);
         return !item || !item.dismissed;
       });

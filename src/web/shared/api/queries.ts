@@ -9,7 +9,7 @@ import {
 import { GLOBAL_WORKSPACE, useWorkspace } from "../state/workspace.ts";
 import { preloadMermaid } from "../ui/mermaidPreload.ts";
 import { notify, notifyError, retireUndo } from "../ui/Toasts.tsx";
-import { findingSelector, focusAfterAtlas } from "../utils/focus.ts";
+import { findingSelector, focusAfterAtlas, UNDO_FALLBACKS } from "../utils/focus.ts";
 import { api, HttpError } from "./client.ts";
 
 export const queryClient = new QueryClient({
@@ -240,8 +240,9 @@ async function undoDismiss(
     if (onUndo) {
       onUndo();
     } else {
-      focusAfterAtlas([findingSelector(findingId), ...(undoFocus ?? [])], (atlas) =>
-        findingStateSettled(atlas, findingId, false),
+      focusAfterAtlas(
+        [findingSelector(findingId), ...(undoFocus ?? []), ...UNDO_FALLBACKS],
+        (atlas) => findingStateSettled(atlas, findingId, false),
       );
     }
   } catch {

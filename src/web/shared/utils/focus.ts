@@ -55,6 +55,14 @@ export function neighbourStop(row: Element | null, only = "*"): string | null {
   return next ? findingStopSelector(next) : null;
 }
 
+/** Where focus goes once an undone finding is back but the severity filter or another view hides it. */
+export const UNDO_FALLBACKS = [
+  '[aria-label="Show findings of"] [aria-pressed="true"]',
+  "#findings-title",
+  'aside [role="tab"][aria-selected="true"]',
+  "#inspector-title",
+] as const;
+
 export function rememberReturnFocus(selector: string): void {
   returnTo = selector;
 }

@@ -4080,6 +4080,153 @@ const JOURNEYS: Journey[] = [
     },
   },
   {
+    name: "ledger-edges",
+    isolated: async (app) => {
+      for (const name of ["one", "two"]) {
+        await app.fixture.write(
+          `.agents/skills/delta/references/${name}.md`,
+          `# ${name}\n\nSee [this](missing.md).\n`,
+        );
+      }
+      await app.fixture.write(
+        "code/app/.claude/skills/alpha/SKILL.md",
+        "---\nname: alpha\ndescription: The app's own alpha.\n---\n\nSee [this](gone.md).\n",
+      );
+      await fs.mkdir(app.fixture.roots.dataDir, { recursive: true });
+      await fs.writeFile(
+        path.join(app.fixture.roots.dataDir, "config.json"),
+        JSON.stringify({
+          version: 1,
+          workspaces: [
+            { id: "app", name: "app", path: path.join(app.fixture.home, "code", "app") },
+          ],
+        }),
+        "utf8",
+      );
+      await app.start();
+    },
+    run: async (page, app, shoot) => {
+      await card(page, "skill:alpha").waitFor();
+      const atlas = await app.atlas();
+      const idOf = (rule: string, nodeId: string) =>
+        atlas.findings.find((finding) => finding.rule === rule && finding.nodeId === nodeId)?.id ??
+        "";
+      const laneHeader = (id: string) => page.locator(`[data-finding-group-toggle="lane:${id}"]`);
+
+      // A finding dismissed in another tab folds the lane that holds focus: focus goes to its header.
+      const claudeNote = page.locator(
+        `[data-finding-open="${idOf("claude-only-skill", "provider:claude")}"]`,
+      );
+      await claudeNote.focus();
+      const answer = await fetch(
+        `${app.url}/api/findings/${idOf("provider-wiring", "provider:codex")}/dismissed`,
+        { method: "PUT", headers: { "x-skill-atlas": "1" } },
+      );
+      check(answer.ok, "the dismissal from another tab");
+      await app.until(
+        async () => (await laneHeader("provider").getAttribute("aria-expanded")) === "false",
+        "the lane to fold once its error is gone",
+      );
+      await app.until(
+        async () => (await focusedStop(page)) === "lane:provider",
+        "focus to move from the folded row to its lane's header",
+      );
+
+      // Undo with the restored row filtered out lands on the filter that hides it.
+      const filterGroup = page.getByRole("group", { name: "Show findings of" });
+      await openLane(page, "mcp");
+      await page.getByRole("button", { name: /^Dismiss: No provider config registers it/ }).click();
+      const undo = page.locator(".toast").getByRole("button", { name: /^Undo/ });
+      await undo.waitFor();
+      await filterGroup.getByRole("button", { name: /^Errors/ }).click();
+      // Focus leaves the filter first, or the closing toast would hand it back there by itself.
+      await page.locator('[data-ledger-lane="note"]').click();
+      await undo.press("Enter");
+      await page.locator('[aria-label="Show findings of"] [aria-pressed="true"]:focus').waitFor();
+      check(
+        (await page.evaluate("document.activeElement?.textContent"))
+          ?.toString()
+          .startsWith("Errors") === true,
+        "Undo of a filtered-out finding focuses the active filter",
+      );
+      await filterGroup.getByRole("button", { name: /^All/ }).click();
+
+      // Two files with the same broken link on the same line read apart.
+      await openLane(page, "skill");
+      const links = page
+        .getByRole("list", { name: "delta", exact: true })
+        .locator("li", { hasText: "Link target does not exist" });
+      const sources = (await links.allInnerTexts()).map((text) => text.replaceAll("\n", ""));
+      check(
+        sources.length === 2 &&
+          sources.some((text) => text.includes("one.md:3")) &&
+          sources.some((text) => text.includes("two.md:3")),
+        `rows name a source other than SKILL.md (${sources.join(" | ")})`,
+      );
+      await settled(app, links.first());
+      await shoot("sources");
+
+      // A lane header at 200% text moves its counts to a second line, with nothing cut off.
+      await page
+        .getByRole("button", { name: /^Dismiss: Nothing points to this file/ })
+        .first()
+        .click();
+      const dismissedSwitch = page.getByRole("switch", { name: /^Show dismissed/ });
+      await dismissedSwitch.click();
+      const oneLine = await laneHeader("skill").boundingBox();
+      check((oneLine?.height ?? 99) <= 44, `one line at normal text (${oneLine?.height})`);
+      await page.setViewportSize({ width: 320, height: 844 });
+      await page.addStyleTag({ content: "html { font-size: 32px !important; }" });
+      await laneHeader("skill").scrollIntoViewIfNeeded();
+      const cut = (await page.evaluate(`(() => {
+        const aside = document.querySelector("aside");
+        const right = aside.getBoundingClientRect().left + aside.clientWidth;
+        const parts = aside.querySelectorAll("[data-ledger-lane] > button *, [data-ledger-lane] > div:not(.fold) *, [role=switch] *");
+        return [...parts].filter((part) => {
+          const box = part.getBoundingClientRect();
+          return box.width > 1 && (box.right > right + 0.5 || box.left < 0);
+        }).map((part) => part.outerHTML.slice(0, 80));
+      })()`)) as string[];
+      check(
+        cut.length === 0,
+        `no lane header is cut off at 320 px and 200% text (${cut.join(" ")})`,
+      );
+      for (const theme of ["light", "dark"] as const) {
+        await setTheme(page, theme);
+        await shoot(`text200-${theme}`);
+      }
+      await page.addStyleTag({ content: "html { font-size: 16px !important; }" });
+      await page.setViewportSize({ width: 1440, height: 900 });
+
+      // In a project, two skills of one name carry their folders.
+      await page.locator("[data-workspace-menu]").click();
+      await page.getByRole("menuitemradio", { name: /^app/ }).click();
+      await card(page, "skill:@app/alpha").waitFor();
+      await openLane(page, "skill");
+      for (const [id, name] of [
+        ["skill:alpha", "alpha (~/.agents/skills)"],
+        ["skill:@app/alpha", "alpha (app/.claude/skills)"],
+      ] as const) {
+        const item = page.locator(`[data-ledger-item="${id}"]`);
+        await item.waitFor();
+        check((await item.getAttribute("aria-label")) === name, `${id} is named ${name}`);
+        check(
+          (await page
+            .getByRole("button", { name: `Copy ${name} for chat`, exact: true })
+            .count()) === 1,
+          `one copy button for ${name}`,
+        );
+      }
+      check(
+        (await page.locator('[data-ledger-item="skill:beta"]').getAttribute("aria-label")) ===
+          "beta",
+        "a name used once stays short",
+      );
+      await settled(app, page.locator('[data-ledger-item="skill:@app/alpha"]'));
+      await shoot("same-name");
+    },
+  },
+  {
     name: "grouped-findings",
     isolated: async (app) => {
       await app.start();

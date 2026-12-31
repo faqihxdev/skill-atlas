@@ -38,6 +38,7 @@ import {
   lanesOpenAtFirst,
   laneStop,
   SEVERITIES,
+  sharedNameFolders,
   type LedgerItem,
   type LedgerLane,
 } from "../../shared/utils/ledger.ts";
@@ -64,20 +65,31 @@ const ON_HOVER = "opacity-0 focus-visible:opacity-100 touch:opacity-100";
 function LedgerRow({
   index,
   node,
+  name,
   finding,
   folded,
   keepLanes,
 }: {
   index: AtlasIndex;
   node: AtlasNode;
+  /** The item's name, with its folder where two items share one. */
+  name: string;
   finding: Finding;
   /** Inside a shut lane, where the row is no focus stop. */
   folded: boolean;
   keepLanes: () => void;
 }) {
   const rowRef = useRef<HTMLLIElement | null>(null);
-  const { detail, location, open: openLabel, verb, where } = findingLabels(node, finding);
+  const {
+    detail,
+    location,
+    source,
+    open: openLabel,
+    verb,
+    where,
+  } = findingLabels(node, finding, name);
   const target = findingTarget(finding);
+  const from = source !== null && finding.file !== target ? source : null;
 
   const toggleDismissed = (event: MouseEvent<HTMLElement>) => {
     const dismissing = !finding.dismissed;
@@ -137,7 +149,12 @@ function LedgerRow({
             {target ? (
               <>
                 <PathLine path={target} />
-                {finding.line ? <span className="shrink-0 font-mono">:{finding.line}</span> : null}
+                {from !== null || finding.line ? (
+                  <span className="flex max-w-1/2 shrink-0 font-mono">
+                    <span className="truncate">{from}</span>
+                    {finding.line ? <span className="shrink-0">:{finding.line}</span> : null}
+                  </span>
+                ) : null}
               </>
             ) : (
               <span className="min-w-0 truncate">{detail}</span>
@@ -164,24 +181,29 @@ function LedgerRow({
 function ItemGroup({
   index,
   item,
+  folder,
   folded,
   keepLanes,
 }: {
   index: AtlasIndex;
   item: LedgerItem;
+  /** Shown beside the name when another item in the lane has the same one. */
+  folder: string | undefined;
   folded: boolean;
   keepLanes: () => void;
 }) {
   const { node, open, dismissed } = item;
   const select = useUi((state) => state.select);
+  const name = folder === undefined ? node.name : `${node.name} (${folder})`;
   return (
     <li data-flip={`n:${node.id}`} className="group/item mt-1.5 first:mt-0">
       <div className="flex items-center pr-0.5">
         <button
           type="button"
           data-ledger-item={node.id}
-          title={node.name}
-          className="pressable min-h-[28px] min-w-0 flex-1 truncate rounded-md pl-2.5 text-left font-display text-[0.78125rem] font-medium text-ink-secondary hover:text-ink-primary focus-visible:text-ink-primary focus-visible:outline-offset-[-2px] touch:min-h-[44px]"
+          title={name}
+          aria-label={name}
+          className="pressable flex min-h-[28px] min-w-0 flex-1 items-center gap-2 rounded-md pl-2.5 text-left font-display text-[0.78125rem] font-medium text-ink-secondary hover:text-ink-primary focus-visible:text-ink-primary focus-visible:outline-offset-[-2px] touch:min-h-[44px]"
           {...previewHandlers([node.id], "inspector")}
           onClick={() => {
             keepLanes();
@@ -190,11 +212,16 @@ function ItemGroup({
             focusInspector();
           }}
         >
-          {node.name}
+          <span className={folder === undefined ? "truncate" : "max-w-3/5 shrink-0 truncate"}>
+            {node.name}
+          </span>
+          {folder === undefined ? null : (
+            <span className="min-w-0 truncate font-normal text-ink-muted">{folder}</span>
+          )}
         </button>
         {open.length > 0 ? (
           <CopyIconButton
-            label={`Copy ${node.name} for chat`}
+            label={`Copy ${name} for chat`}
             side="top"
             icon={<MessageSquareText size={14} aria-hidden />}
             className={`${ON_HOVER} group-hover/item:opacity-100`}
@@ -202,12 +229,13 @@ function ItemGroup({
           />
         ) : null}
       </div>
-      <ul aria-label={node.name}>
+      <ul aria-label={name}>
         {[...open, ...dismissed].map((finding) => (
           <LedgerRow
             key={finding.id}
             index={index}
             node={node}
+            name={name}
             finding={finding}
             folded={folded}
             keepLanes={keepLanes}
@@ -218,37 +246,41 @@ function ItemGroup({
   );
 }
 
-function LaneName({ lane }: { lane: LedgerLane }) {
+/** A lane's icon, its name and what follows it, which moves to a second line when large text leaves no room. */
+function LaneName({ lane, children }: { lane: LedgerLane; children: ReactNode }) {
   const Icon = LANE_ICON[lane.id];
   return (
     <>
       <Icon size={16} aria-hidden className={`shrink-0 ${KIND_COLOR[lane.id].text}`} />
-      <span className="cap-box text-[0.875rem] font-medium text-ink-primary">
-        {lane.label}
-        {lane.id === "provider" ? null : (
-          <span
-            data-ledger-count
-            className="ml-1.5 text-[0.8125rem] font-normal text-ink-muted tabular-nums"
-          >
-            ({lane.nodes.length})
-          </span>
-        )}
-      </span>
-      {lane.id === "provider" ? (
-        <span className="flex min-w-0 flex-wrap items-center gap-x-[7px] gap-y-1 text-ink-primary">
-          {lane.nodes.map((node) =>
-            node.kind === "provider" ? (
-              <span key={node.id} title={PROVIDER_LABEL[node.provider]}>
-                <ProviderLogo
-                  provider={node.provider}
-                  size={14}
-                  label={PROVIDER_LABEL[node.provider]}
-                />
-              </span>
-            ) : null,
+      <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-[11px] gap-y-1.5">
+        <span className="cap-box text-[0.875rem] font-medium text-ink-primary">
+          {lane.label}
+          {lane.id === "provider" ? null : (
+            <span
+              data-ledger-count
+              className="ml-1.5 text-[0.8125rem] font-normal text-ink-muted tabular-nums"
+            >
+              ({lane.nodes.length})
+            </span>
           )}
         </span>
-      ) : null}
+        {lane.id === "provider" ? (
+          <span className="flex min-w-0 flex-wrap items-center gap-x-[7px] gap-y-1 text-ink-primary">
+            {lane.nodes.map((node) =>
+              node.kind === "provider" ? (
+                <span key={node.id} title={PROVIDER_LABEL[node.provider]}>
+                  <ProviderLogo
+                    provider={node.provider}
+                    size={14}
+                    label={PROVIDER_LABEL[node.provider]}
+                  />
+                </span>
+              ) : null,
+            )}
+          </span>
+        ) : null}
+        {children}
+      </span>
     </>
   );
 }
@@ -283,13 +315,14 @@ function Lane({
         className="border-b border-hairline"
       >
         <div className={LANE_ROW}>
-          <LaneName lane={lane} />
-          {lane.clean ? (
-            <span title="Nothing open" className="ml-auto shrink-0 text-ink-muted">
-              <Check size={16} aria-hidden />
-              <span className="sr-only">Nothing open</span>
-            </span>
-          ) : null}
+          <LaneName lane={lane}>
+            {lane.clean ? (
+              <span title="Nothing open" className="ml-auto shrink-0 text-ink-muted">
+                <Check size={16} aria-hidden />
+                <span className="sr-only">Nothing open</span>
+              </span>
+            ) : null}
+          </LaneName>
         </div>
       </li>
     );
@@ -297,6 +330,7 @@ function Lane({
   const counts = countBySeverity(lane.items.flatMap((item) => item.open));
   const levels = SEVERITIES.filter((severity) => counts[severity] > 0);
   const dismissed = lane.items.reduce((sum, item) => sum + item.dismissed.length, 0);
+  const folders = sharedNameFolders(lane.nodes, index.atlas);
   const rowsId = `ledger-${lane.id}`;
   const name =
     lane.id === "provider"
@@ -323,21 +357,22 @@ function Lane({
         className={`group/head pressable ${LANE_ROW} hover:bg-surface focus-visible:outline-offset-[-2px]`}
         onClick={() => setLedgerLanes({ [lane.id]: !open })}
       >
-        <LaneName lane={lane} />
-        <span className="ml-auto flex shrink-0 items-center gap-2.5 text-[0.8125rem] text-ink-secondary tabular-nums">
-          {levels.map((severity) => (
-            <Tally
-              key={severity}
-              mark={<SeverityMark severity={severity} />}
-              count={counts[severity]}
-            />
-          ))}
-          {dismissed > 0 ? (
-            <span className="text-ink-muted">
-              <Tally mark={<EyeOff size={12} aria-hidden />} count={dismissed} />
-            </span>
-          ) : null}
-        </span>
+        <LaneName lane={lane}>
+          <span className="ml-auto flex flex-wrap items-center justify-end gap-x-2.5 gap-y-1 text-[0.8125rem] text-ink-secondary tabular-nums">
+            {levels.map((severity) => (
+              <Tally
+                key={severity}
+                mark={<SeverityMark severity={severity} />}
+                count={counts[severity]}
+              />
+            ))}
+            {dismissed > 0 ? (
+              <span className="text-ink-muted">
+                <Tally mark={<EyeOff size={12} aria-hidden />} count={dismissed} />
+              </span>
+            ) : null}
+          </span>
+        </LaneName>
         <ChevronDown
           size={16}
           aria-hidden
@@ -351,6 +386,7 @@ function Lane({
               key={item.node.id}
               index={index}
               item={item}
+              folder={folders.get(item.node.id)}
               folded={!open}
               keepLanes={keepLanes}
             />

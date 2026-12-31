@@ -1,7 +1,8 @@
-import type { AtlasNode, Finding, Severity } from "../../../shared/atlas.ts";
+import type { Atlas, AtlasNode, Finding, Severity } from "../../../shared/atlas.ts";
 import type { FindingFilter } from "../state/ui.ts";
 import { hueOf, type KindHue } from "../ui/Marks.tsx";
 import { countBySeverity } from "./atlasIndex.ts";
+import { nodePath, shortPath } from "./format.ts";
 
 /** The summary's lanes, in the order the map draws them. */
 const LANES: readonly { id: KindHue; label: string }[] = [
@@ -123,20 +124,54 @@ export function orderedSummaryFindings(
   );
 }
 
-/** Checks about one path or name, which their detail quotes first. */
+/** The folder an item sits in, from the project's name in a workspace or from `~`. */
+function itemFolder(node: AtlasNode, atlas: Pick<Atlas, "home" | "scope">): string | null {
+  const path = nodePath(node)?.replaceAll("\\", "/");
+  if (!path) return null;
+  const folder = path.endsWith(`/${node.name}`)
+    ? path.slice(0, -node.name.length - 1)
+    : path.slice(0, path.lastIndexOf("/"));
+  const project = atlas.scope?.path?.replaceAll("\\", "/");
+  if (
+    atlas.scope &&
+    project &&
+    `${folder}/`.toLowerCase().startsWith(`${project}/`.toLowerCase())
+  ) {
+    return `${atlas.scope.name}${folder.slice(project.length)}`;
+  }
+  return shortPath(folder, atlas.home);
+}
+
+/** The folder of every item whose name another item in its lane has too, by node ID. */
+export function sharedNameFolders(
+  nodes: readonly AtlasNode[],
+  atlas: Pick<Atlas, "home" | "scope">,
+): ReadonlyMap<string, string> {
+  const uses = new Map<string, number>();
+  for (const { name } of nodes) uses.set(name, (uses.get(name) ?? 0) + 1);
+  const folders = new Map<string, string>();
+  for (const node of nodes) {
+    const folder = (uses.get(node.name) ?? 0) > 1 ? itemFolder(node, atlas) : null;
+    if (folder) folders.set(node.id, folder);
+  }
+  return folders;
+}
+
+/** Checks about one path or name, which is the only thing their detail puts in code marks. */
 const TARGET_RULES: ReadonlySet<string> = new Set([
   "broken-skill-reference",
   "broken-file-reference",
   "broken-link",
   "missing-path",
   "unknown-mcp-server",
-  "unreferenced-file",
   "registry-stale-row",
   "mac-sync-unknown",
 ]);
 
 /** The path or name a finding is about, where it says more on one line than the detail does. */
 export function findingTarget(finding: Finding): string | null {
+  if (finding.rule === "unreferenced-file") return finding.file;
   if (!TARGET_RULES.has(finding.rule)) return null;
-  return /`([^`]+)`/.exec(finding.detail)?.[1] ?? null;
+  // From the first mark to the last: the path itself can hold a backtick.
+  return /`(.+)`/.exec(finding.detail)?.[1] ?? null;
 }
