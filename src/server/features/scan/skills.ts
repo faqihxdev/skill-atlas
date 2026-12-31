@@ -133,6 +133,9 @@ export async function scanSkill(
     (latest, read) => (read.file.modifiedAt > latest ? read.file.modifiedAt : latest),
     "",
   );
+  const bundled =
+    name === "skill-atlas-setup" &&
+    (await exists(path.join(entry.realPath ?? dir, ".skill-atlas-install.json")));
 
   return {
     node: {
@@ -143,6 +146,7 @@ export async function scanSkill(
       description: meta.description,
       frontmatter: meta.frontmatter,
       userInvoked: meta.userInvoked,
+      ...(bundled ? { bundled: true } : {}),
       linkTarget: entry.isLink ? entry.target : null,
       registry: null,
       group: null,

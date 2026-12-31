@@ -612,6 +612,24 @@ describe("settings API", () => {
         skills: 1,
       },
     });
+
+    // A folder holding only Skill Atlas's bundled setup skill does not count as user skills.
+    await home.write(
+      "bundled-only/skill-atlas-setup/SKILL.md",
+      "---\nname: skill-atlas-setup\ndescription: Setup.\n---\n",
+    );
+    await home.write(
+      "bundled-only/skill-atlas-setup/.skill-atlas-install.json",
+      JSON.stringify({ version: "0.1.0", files: {} }),
+    );
+    const bundledOnly = await call("POST", "/api/config/probe-path", {
+      path: path.join(home.home, "bundled-only"),
+    });
+    expect(bundledOnly.status).toBe(200);
+    expect(await bundledOnly.json()).toMatchObject({
+      kind: "folder",
+      skills: 0,
+    });
   });
 
   it("saves a CLI path only for a file named like Claude Code that answers --version", async () => {

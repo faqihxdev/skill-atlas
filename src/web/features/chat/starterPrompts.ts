@@ -1,6 +1,11 @@
 import type { ProviderId, Severity } from "../../../shared/atlas.ts";
 import type { FindingFilter } from "../../shared/state/ui.ts";
-import { countBySeverity, countProblems, type AtlasIndex } from "../../shared/utils/atlasIndex.ts";
+import {
+  countBySeverity,
+  countProblems,
+  isEmptyAtlas,
+  type AtlasIndex,
+} from "../../shared/utils/atlasIndex.ts";
 import { GROUP_SKILLS_PROMPT, SETUP_REVIEW_PROMPT } from "../../shared/utils/agents.ts";
 import { formatNumber, PROVIDER_LABEL } from "../../shared/utils/format.ts";
 
@@ -57,7 +62,7 @@ export function starterPrompts(
   index: AtlasIndex,
   view: { selectedId: string | null; lens: ProviderId | null; findingFilter: FindingFilter },
 ): string[] {
-  if (index.atlas.nodes.length === 0) return [];
+  if (isEmptyAtlas(index.atlas.nodes)) return [];
   const prompts: string[] = [];
   // A setup hint leads while nothing is selected; dismissing its note takes the starter away.
   const setup = index.atlas.findings.filter(

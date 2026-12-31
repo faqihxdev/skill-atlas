@@ -757,10 +757,37 @@ describe("portable setups", () => {
         JSON.stringify({ version: "0.1.0", files: {} }),
       );
       const scanned = await scan(await buildPlan(home.roots, { config: { version: 1 } }));
+      const setupNode = scanned.nodes.find((node) => node.id === "skill:skill-atlas-setup");
+      expect(setupNode?.kind === "skill" && setupNode.bundled).toBe(true);
       const setupFindings = audit(scanned).filter(
         (item) => item.nodeId === "skill:skill-atlas-setup",
       );
       expect(setupFindings).toEqual([]);
+    } finally {
+      await home.remove();
+    }
+  });
+
+  it("excludes bundled skill-atlas-setup from ungrouped skill counts while keeping user skills counted", async () => {
+    const home = await createFixture();
+    try {
+      await fs.rm(path.join(home.home, ".agents"), { recursive: true, force: true });
+      for (let i = 1; i <= 12; i += 1) {
+        const name = `skill-${String(i).padStart(2, "0")}`;
+        await home.write(`.agents/skills/${name}/SKILL.md`, skillText(name));
+      }
+      await home.write(".agents/skills/skill-atlas-setup/SKILL.md", skillText("skill-atlas-setup"));
+      await home.write(
+        ".agents/skills/skill-atlas-setup/.skill-atlas-install.json",
+        JSON.stringify({ version: "0.1.0", files: {} }),
+      );
+      const scanned = await scan(await buildPlan(home.roots, { config: { version: 1 } }));
+      expect(audit(scanned).some((f) => f.rule === "setup-ungrouped-skills")).toBe(false);
+
+      await home.write(".agents/skills/skill-13/SKILL.md", skillText("skill-13"));
+      const scanned13 = await scan(await buildPlan(home.roots, { config: { version: 1 } }));
+      const hint = audit(scanned13).find((f) => f.rule === "setup-ungrouped-skills");
+      expect(hint?.title).toBe("13 skills and no groups");
     } finally {
       await home.remove();
     }

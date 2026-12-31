@@ -9,7 +9,7 @@ import { LiveStatusButton } from "../../shared/ui/LiveStatus.tsx";
 import { LensMenu, ThemeMenu } from "../../shared/ui/PanelMenus.tsx";
 import { trackHorizontalOverflow } from "../../shared/ui/ScrollBox.tsx";
 import { Tip } from "../../shared/ui/Tip.tsx";
-import { countProblems, type AtlasIndex } from "../../shared/utils/atlasIndex.ts";
+import { countProblems, isEmptyAtlas, type AtlasIndex } from "../../shared/utils/atlasIndex.ts";
 import type { ChatLayout } from "../../shared/utils/chatLayout.ts";
 import { DUR_MID, easeOutSoft, motionMs } from "../../shared/utils/motion.ts";
 import { noteManualCameraMove } from "./hoverGuard.ts";
@@ -80,7 +80,7 @@ export function GraphControls({
   const chatFillsMap =
     chatVisible && chatLayout.presentation === "floating" && chatLayout.shortDesktopMap;
   const problems = countProblems(index);
-  const hasNodes = index.atlas.nodes.length > 0;
+  const hasNodes = !isEmptyAtlas(index.atlas.nodes);
   const hasProviders = index.atlas.nodes.some((node) => node.kind === "provider");
 
   return (
