@@ -88,7 +88,7 @@ function Facts({ rows }: { rows: [string, ReactNode, ReactNode?][] }) {
     <dl className="grid grid-cols-1 gap-y-2.5 text-[0.875rem] @min-[20rem]:grid-cols-[7.5rem_minmax(0,1fr)] @min-[20rem]:gap-x-4 @min-[20rem]:gap-y-1.5">
       {rows.map(([key, value, term]) => (
         <div key={key} className="flex min-w-0 flex-col gap-0.5 @min-[20rem]:contents">
-          <dt className="text-ink-muted">{term ?? key}</dt>
+          <dt className="min-w-0 [overflow-wrap:anywhere] text-ink-muted">{term ?? key}</dt>
           <dd className="min-w-0 break-words text-ink">{value}</dd>
         </div>
       ))}
@@ -601,9 +601,9 @@ function ProviderOverview({ index, node }: { index: AtlasIndex; node: ProviderNo
   );
   const hasSkillError = providerErrors.some(
     (finding) =>
-      finding.rule === "unreadable-config" ||
       finding.rule.endsWith("-dangling-link") ||
-      (finding.rule === "provider-wiring" && finding.title.startsWith("Skills")),
+      (finding.rule === "provider-wiring" && finding.title.startsWith("Skills")) ||
+      (finding.rule === "unreadable-config" && /\bskills\b/i.test(finding.detail)),
   );
   const missingSkills = skills.filter((skill) => skill.visibility[node.provider] === "missing");
 
@@ -614,14 +614,23 @@ function ProviderOverview({ index, node }: { index: AtlasIndex; node: ProviderNo
           const partialSkillsWarning =
             !wiring.ok && wiring.label === "Skills" && !hasSkillError && missingSkills.length > 0;
           return (
-            <li key={wiring.label} className="flex gap-2.5 text-[0.875rem]">
-              {wiring.ok ? (
-                <Check size={15} aria-label="Working" className="mt-1 shrink-0 text-ink-muted" />
-              ) : partialSkillsWarning ? (
-                <SeverityMark severity="warning" onCap="text-[0.875rem] leading-snug" />
-              ) : (
-                <SeverityMark severity="error" onCap="text-[0.875rem] leading-snug" />
-              )}
+            <li
+              key={wiring.label}
+              className="flex items-start gap-2.5 text-[0.875rem] leading-snug"
+            >
+              <span className="flex w-[15px] shrink-0 justify-center">
+                {wiring.ok ? (
+                  <Check
+                    size={15}
+                    aria-label="Working"
+                    className="mt-[2px] shrink-0 text-ink-muted"
+                  />
+                ) : partialSkillsWarning ? (
+                  <SeverityMark severity="warning" onCap="text-[0.875rem] leading-snug" />
+                ) : (
+                  <SeverityMark severity="error" onCap="text-[0.875rem] leading-snug" />
+                )}
+              </span>
               <div className="min-w-0">
                 <div className="font-medium text-ink-primary">{wiring.label}</div>
                 <div className="break-words text-ink-secondary">{wiring.detail}</div>
