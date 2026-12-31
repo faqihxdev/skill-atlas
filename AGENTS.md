@@ -23,7 +23,7 @@ A local web and desktop app that maps and audits an agent setup: skills, instruc
 
 ## Ship
 
-- Delivery: submit a branch and pull request to `faqihxdev/skill-atlas`. GitHub Actions runs `pnpm check` and `pnpm prove` ([check.yml](.github/workflows/check.yml)) on pull requests to `main` and pushes to `main`. Confirm CI passes before merging.
+- Delivery: submit a branch and pull request to `faqihxdev/skill-atlas`. GitHub Actions runs `pnpm check` and `pnpm prove` ([check.yml](.github/workflows/check.yml)) on pull requests to `main` and pushes to `main`, and runs `cargo test` on Windows and Linux ([rust-check.yml](.github/workflows/rust-check.yml)) when `src-tauri/**` changes. Confirm CI passes before merging.
 - Backlog: the repo's GitHub issues.
 - Release: bump versions in `package.json`, `src-tauri/tauri.conf.json`, and `src-tauri/Cargo.toml`, then push a `vX.Y.Z` tag to trigger [release.yml](.github/workflows/release.yml) (builds Windows, macOS, and Linux installers plus signed `latest.json`).
 - Local Windows deploy: in the main checkout, run `pnpm desktop:deploy` (rebuilds UI, CLI, sidecar and NSIS installer, stops the running desktop copy via `/api/shutdown`, installs silently, relaunches `"%LOCALAPPDATA%\Skill Atlas\skill-atlas-desktop.exe" --minimized` detached via `Win32_Process.Create`, verifies `/api/health` version + commit SHA, and prints the tail of `server.log`). Roll back with `git revert` and `pnpm desktop:deploy` (or run a saved prior installer). For headless standalone-task installs, use `node dist/cli.mjs autostart restart` / `autostart install`.
