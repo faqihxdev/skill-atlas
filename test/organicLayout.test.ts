@@ -1624,26 +1624,30 @@ describe("edge labels on drawn lines", () => {
   it("flips a subgraph's contents when doing so removes cross-boundary crossings", () => {
     const input: OrganicInput = {
       nodes: [
-        group("g1"),
-        box("a1", 90, 32, "g1"),
-        box("a2", 90, 32, "g1"),
-        group("g2"),
-        box("b1", 90, 32, "g2"),
-        box("b2", 90, 32, "g2"),
+        box("top", 90, 32),
+        box("left", 90, 32),
+        box("right", 90, 32),
+        group("g"),
+        box("b0", 90, 32, "g"),
+        box("b1", 90, 32, "g"),
+        box("b2", 90, 32, "g"),
+        box("tail", 90, 32),
       ],
       edges: [
-        { id: "i1", source: "a1", target: "a2" },
-        { id: "i2", source: "b1", target: "b2" },
-        { id: "x1", source: "a1", target: "b2" },
-        { id: "x2", source: "a2", target: "b1" },
+        { id: "e0", source: "top", target: "left" },
+        { id: "e1", source: "top", target: "right" },
+        { id: "i1", source: "b0", target: "b1" },
+        { id: "i2", source: "b0", target: "b2" },
+        { id: "x1", source: "left", target: "b2" },
+        { id: "x2", source: "right", target: "b1" },
+        { id: "x3", source: "b2", target: "tail" },
+        { id: "x4", source: "left", target: "tail" },
       ],
-      options: { direction: "LR" },
+      options: { direction: "TD" },
     };
     const layout = layoutOrganic(input);
     expect(overlaps(layout)).toEqual([]);
-    const x1 = layout.edges.find((item) => item.id === "x1");
-    const x2 = layout.edges.find((item) => item.id === "x2");
-    if (!x1 || !x2) throw new Error("Expected cross edges");
+    const endsById = new Map(input.edges.map((e) => [e.id, e]));
     const turn = (a: Point, b: Point, c: Point) =>
       (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x);
     const cross = (a: Point, b: Point, c: Point, d: Point) =>
@@ -1654,13 +1658,73 @@ describe("edge labels on drawn lines", () => {
       turn(c, d, a) * turn(c, d, b) < 0 &&
       turn(a, b, c) * turn(a, b, d) < 0;
     let crossings = 0;
-    for (let ia = 1; ia < x1.points.length; ia += 1) {
-      for (let ib = 1; ib < x2.points.length; ib += 1) {
-        if (cross(x1.points[ia - 1]!, x1.points[ia]!, x2.points[ib - 1]!, x2.points[ib]!)) {
-          crossings += 1;
+    for (let i = 0; i < layout.edges.length; i += 1) {
+      const a = layout.edges[i]!;
+      const ea = endsById.get(a.id)!;
+      for (let j = i + 1; j < layout.edges.length; j += 1) {
+        const b = layout.edges[j]!;
+        const eb = endsById.get(b.id)!;
+        if (
+          ea.source === eb.source ||
+          ea.source === eb.target ||
+          ea.target === eb.source ||
+          ea.target === eb.target
+        ) {
+          continue;
+        }
+        for (let ia = 1; ia < a.points.length; ia += 1) {
+          for (let ib = 1; ib < b.points.length; ib += 1) {
+            if (cross(a.points[ia - 1]!, a.points[ia]!, b.points[ib - 1]!, b.points[ib]!)) {
+              crossings += 1;
+            }
+          }
         }
       }
     }
     expect(crossings).toBe(0);
+  });
+
+  it("curves an incoming edge clear of a subgraph's top title", () => {
+    const boxes: PlacedBox[] = [
+      {
+        id: "top",
+        x: 100,
+        y: 20,
+        width: 80,
+        height: 30,
+        shape: "box",
+        isGroup: false,
+        parentId: null,
+      },
+      {
+        id: "g",
+        x: 100,
+        y: 140,
+        width: 120,
+        height: 110,
+        shape: "box",
+        isGroup: true,
+        parentId: null,
+        title: { width: 50, height: 16 },
+      },
+      {
+        id: "inner",
+        x: 100,
+        y: 140,
+        width: 80,
+        height: 30,
+        shape: "box",
+        isGroup: false,
+        parentId: "g",
+      },
+    ];
+    const routed = routeOrganicEdges(boxes, [{ id: "e", source: "top", target: "inner" }]);
+    const inner = routed[0]?.points.slice(1, -1) ?? [];
+    const titleRect: Rect = { left: 75, right: 125, top: 89, bottom: 105 };
+    const hit = inner.some((pt, at) => {
+      const next = inner[at + 1];
+      return next !== undefined && hitsRect(pt, next, titleRect);
+    });
+    expect(hit).toBe(false);
   });
 });

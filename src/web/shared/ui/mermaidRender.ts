@@ -37,13 +37,16 @@ export const FLOWCHART_CSS = `.node .label foreignObject > div {
   white-space: normal !important;
 }
 .edgeLabel .labelBkg {
+  display: inline-block !important;
   max-width: 96px !important;
+  min-width: min-content;
+  min-width: calc-size(min-content, min(size, 150px));
   box-sizing: border-box;
   line-height: 1.2 !important;
   padding: 0.5px 3px;
   border-radius: 4px;
   white-space: normal !important;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
   text-align: center;
   text-wrap: balance;
 }`;
