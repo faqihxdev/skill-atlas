@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import type { AtlasNode, NodeKind, SkillNode } from "../src/shared/atlas.ts";
+import type { AtlasNode, DocNode, NodeKind, SkillNode } from "../src/shared/atlas.ts";
+import { duplicateCardOrigins } from "../src/web/features/graph/model.ts";
 import { groupSkills } from "../src/web/shared/utils/skillGroups.ts";
 import {
   computeLayout,
@@ -283,5 +284,49 @@ describe("groupSkills", () => {
     expect(plain.groups[0]?.subgroups).toEqual([
       { name: null, ids: ["skill:c", "skill:b", "skill:a"] },
     ]);
+  });
+});
+
+function docNode(id: string, name: string, path: string): DocNode {
+  return {
+    id,
+    kind: "doc",
+    role: "instructions",
+    name,
+    path,
+    files: [],
+    lastDated: null,
+    modifiedAt: "",
+  };
+}
+
+describe("duplicateCardOrigins", () => {
+  const docs: AtlasNode[] = [
+    docNode("doc:AGENTS.md", "AGENTS.md", "/home/u/.agents/AGENTS.md"),
+    docNode("doc:@opencode/AGENTS.md", "AGENTS.md", "/home/u/.config/opencode/AGENTS.md"),
+    docNode("doc:@portal/AGENTS.md", "AGENTS.md", "/code/portal/AGENTS.md"),
+    docNode("doc:@portal/README.md", "README.md", "/code/portal/README.md"),
+  ];
+
+  it("tags project vs global duplicates by real path, never mislabeling global @provider docs", () => {
+    const origins = duplicateCardOrigins(docs, {
+      id: "portal",
+      name: "customer-portal-web",
+      path: "/code/portal",
+    });
+    expect(Object.fromEntries(origins)).toEqual({
+      "doc:AGENTS.md": "Global",
+      "doc:@opencode/AGENTS.md": "Global",
+      "doc:@portal/AGENTS.md": "customer-portal-web",
+    });
+  });
+
+  it("adds no origin tags in Global scope", () => {
+    const origins = duplicateCardOrigins(docs.slice(0, 2), {
+      id: "global",
+      name: "Global",
+      path: null,
+    });
+    expect(origins.size).toBe(0);
   });
 });

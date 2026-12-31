@@ -6,6 +6,7 @@ import { useUi, type Theme } from "../state/ui.ts";
 import type { AtlasIndex } from "../utils/atlasIndex.ts";
 import { POPOVER_COLLISION_PADDING } from "../utils/desktop.ts";
 import { PROVIDER_LABEL } from "../utils/format.ts";
+import { PathLine } from "./PathText.tsx";
 import { ProviderLogo } from "./ProviderLogos.tsx";
 import { ScrollBox } from "./ScrollBox.tsx";
 import { Tip } from "./Tip.tsx";
@@ -52,7 +53,7 @@ export function RadioMenu<T extends string>({
 }: {
   label: string;
   value: T;
-  options: { id: T; label: string; icon?: ReactNode; detail?: string }[];
+  options: { id: T; label: string; icon?: ReactNode; detail?: string; detailPath?: boolean }[];
   onChange: (value: T) => void;
   note?: string;
   trigger: ReactNode;
@@ -93,9 +94,15 @@ export function RadioMenu<T extends string>({
                     {option.detail ? (
                       <span className="flex min-w-0 flex-1 flex-col">
                         <span className="truncate">{option.label}</span>
-                        <span className="max-w-[18rem] truncate font-mono text-[0.75rem] text-ink-muted">
-                          {option.detail}
-                        </span>
+                        {option.detailPath ? (
+                          <span className="flex max-w-[18rem] text-[0.75rem] text-ink-muted">
+                            <PathLine path={option.detail} />
+                          </span>
+                        ) : (
+                          <span className="max-w-[18rem] truncate font-mono text-[0.75rem] text-ink-muted">
+                            {option.detail}
+                          </span>
+                        )}
                       </span>
                     ) : (
                       <span className="flex-1">{option.label}</span>

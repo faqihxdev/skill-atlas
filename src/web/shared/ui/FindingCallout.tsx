@@ -11,7 +11,7 @@ import {
   UNDO_FALLBACKS,
   focusInspector,
 } from "../utils/focus.ts";
-import { laneStop, orderedSummaryFindings } from "../utils/ledger.ts";
+import { laneStop, orderedSummaryFindings, summaryFindings } from "../utils/ledger.ts";
 import { IconButton } from "./Button.tsx";
 import { hueOf, SeverityMark } from "./Marks.tsx";
 import { Rich } from "./Rich.tsx";
@@ -28,11 +28,12 @@ function mapFocusSteppable(index: AtlasIndex, focus: MapFocus | null): boolean {
 /** Resolves the ordered finding list for stepping: summary order/filter, falling back to all open findings. */
 function steppingList(index: AtlasIndex, current: Finding | undefined): Finding[] {
   const filter = useUi.getState().findingFilter;
-  const filtered = orderedSummaryFindings(index.nodes, index.atlas.findings, filter);
+  const visible = summaryFindings(index.atlas);
+  const filtered = orderedSummaryFindings(index.nodes, visible, filter);
   if (!current || current.dismissed || filtered.some((item) => item.id === current.id)) {
     return filtered;
   }
-  return orderedSummaryFindings(index.nodes, index.atlas.findings, "all");
+  return orderedSummaryFindings(index.nodes, visible, "all");
 }
 
 const FILTER_LABEL: Record<FindingFilter, string> = {
@@ -119,7 +120,7 @@ export function dismissOpenFinding(index: AtlasIndex, finding: Finding): void {
   if (at !== -1 && list.length > 1) {
     nextId = (list[at + 1] ?? list[at - 1])?.id ?? null;
   } else {
-    const afterDismiss = index.atlas.findings.map((item) =>
+    const afterDismiss = summaryFindings(index.atlas).map((item) =>
       item.id === finding.id ? { ...item, dismissed: true } : item,
     );
     nextId = orderedSummaryFindings(index.nodes, afterDismiss, filter)[0]?.id ?? null;
@@ -177,11 +178,10 @@ export function dismissOpenFinding(index: AtlasIndex, finding: Finding): void {
 export function FindingStepperBar({ index, finding }: { index: AtlasIndex; finding: Finding }) {
   const filter = useUi((state) => state.findingFilter);
   const mapFocus = useUi((state) => state.mapFocus);
-  const filtered = orderedSummaryFindings(index.nodes, index.atlas.findings, filter);
+  const visible = summaryFindings(index.atlas);
+  const filtered = orderedSummaryFindings(index.nodes, visible, filter);
   const usingFiltered = finding.dismissed || filtered.some((item) => item.id === finding.id);
-  const list = usingFiltered
-    ? filtered
-    : orderedSummaryFindings(index.nodes, index.atlas.findings, "all");
+  const list = usingFiltered ? filtered : orderedSummaryFindings(index.nodes, visible, "all");
   if (list.length === 0) return null;
 
   const at = list.findIndex((item) => item.id === finding.id);
@@ -230,7 +230,12 @@ export function FindingStepperBar({ index, finding }: { index: AtlasIndex; findi
           <ChevronRight size={14} aria-hidden />
         </IconButton>
       </div>
-      <span className="min-w-0 truncate text-[0.75rem] text-ink-muted">{contextLabel}</span>
+      <span className="min-w-0 truncate text-[0.75rem] text-ink-muted">
+        {contextLabel}
+        {!bracketKeys && canStep ? (
+          <span className="ml-1.5 text-ink-muted touch:hidden">(use arrows)</span>
+        ) : null}
+      </span>
     </div>
   );
 }

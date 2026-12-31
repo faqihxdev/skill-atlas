@@ -6,6 +6,7 @@ import {
   matchesHighlight,
   type AtlasIndex,
 } from "../utils/atlasIndex.ts";
+import { summaryFindings } from "../utils/ledger.ts";
 
 /** Turns off any active filter whose count dropped to zero, so the owner is never stuck in it. */
 export function useValidFilters(index: AtlasIndex | null): void {
@@ -29,7 +30,9 @@ export function useValidFilters(index: AtlasIndex | null): void {
     const problemCount = countProblems(index);
 
     if (findingFilter !== "all") {
-      const counts = countBySeverity(index.atlas.findings.filter((finding) => !finding.dismissed));
+      const counts = countBySeverity(
+        summaryFindings(index.atlas).filter((finding) => !finding.dismissed),
+      );
       const nonEmptyLevels = (["error", "warning", "info"] as const).filter(
         (level) => counts[level] > 0,
       ).length;
