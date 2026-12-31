@@ -99,3 +99,39 @@ export const SETUP_REVIEW_PROMPT = "Review my Skill Atlas setup and propose chan
 
 /** What Chat is asked to group skills that have no group yet. */
 export const GROUP_SKILLS_PROMPT = "Group my ungrouped skills and propose the change";
+
+export interface ResolvedAgentModel {
+  /** Model choices to show, prepending an explicit current/default option if unmatched. */
+  options: readonly { id: string; label: string }[];
+  /** Selected option ID that matches one entry in `options` (or `""` when no model is active). */
+  selectedId: string;
+  /** Short label for the trigger (never a raw built-in alias ID like `claude-sonnet-5-6`). */
+  label: string | null;
+}
+
+/**
+ * Resolves the active model against the backend's list so Chat's picker and Preferences always
+ * agree and never leave every radio unchecked or silently fall back to option 0.
+ */
+export function resolveAgentModel(
+  backend: AgentBackendId,
+  models: readonly { id: string; label: string }[],
+  activeModel: string | null,
+  defaultModel: string | null,
+): ResolvedAgentModel {
+  const current = activeModel ?? defaultModel;
+  if (!current) return { options: models, selectedId: "", label: null };
+  const exact = models.find((item) => item.id === current);
+  if (exact) return { options: models, selectedId: exact.id, label: exact.label };
+  // The server's built-in Claude default (`claude-sonnet-*`) corresponds to Claude's `sonnet` entry.
+  if (backend === "claude" && current === defaultModel && /^claude-sonnet-/i.test(current)) {
+    const sonnet = models.find((item) => item.id === "sonnet");
+    if (sonnet) return { options: models, selectedId: sonnet.id, label: sonnet.label };
+  }
+  const label = current === defaultModel ? `${current} (default)` : `${current} (current)`;
+  return {
+    options: [{ id: current, label }, ...models],
+    selectedId: current,
+    label: current,
+  };
+}

@@ -664,8 +664,10 @@ function syncComposerHeight(input: HTMLTextAreaElement | null): void {
   }
   input.style.height = "auto";
   const rootPx = Number.parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
+  const panelHeight = input.closest("[data-chat-panel]")?.clientHeight ?? window.innerHeight;
   const cap = window.innerHeight < 500 ? 72 : 144;
-  const maxHeight = Math.min(Math.round(rootPx * 7), cap);
+  const panelCap = Math.max(44, Math.floor(panelHeight * 0.34));
+  const maxHeight = Math.min(Math.round(rootPx * 7), cap, panelCap);
   input.style.height = `${Math.min(input.scrollHeight, maxHeight)}px`;
 }
 /**
@@ -1028,11 +1030,11 @@ export function ChatPanel({
     <header className="flex shrink-0 items-center gap-1 border-b border-hairline px-[12px] py-[8px]">
       <MessageSquare size={15} aria-hidden className="shrink-0 text-ink-secondary" />
       {compactComposer ? (
-        <div className="mr-auto flex min-w-0 items-center gap-1">
-          <h2 className="min-w-0 truncate font-display text-[0.875rem] font-semibold text-ink-primary">
+        <div className="group/compact mr-auto flex min-w-0 items-center gap-1">
+          <h2 className="min-w-0 truncate font-display text-[0.875rem] font-semibold text-ink-primary group-has-[[data-agent-picker]]/compact:sr-only">
             Chat
           </h2>
-          <AgentPicker info={agentInfo} busy={streaming} side="bottom" />
+          <AgentPicker info={agentInfo} busy={streaming} side="bottom" compact />
         </div>
       ) : (
         <h2 className="mr-auto min-w-0 truncate font-display text-[0.875rem] font-semibold text-ink-primary">
@@ -1091,9 +1093,12 @@ export function ChatPanel({
     </header>
   ) : null;
 
+  const emptyAtlas = index.atlas.nodes.length === 0;
+  const starters = emptyAtlas ? [] : starterPrompts(index, { selectedId, lens, findingFilter });
+
   const bodyAndComposer = (
     <>
-      <div className="relative flex min-h-0 flex-1 flex-col">
+      <div className="relative flex min-h-0 flex-1 flex-col overflow-hidden">
         <ScrollBox
           fadeBg="surface"
           className="min-h-0 flex-1"
@@ -1107,16 +1112,26 @@ export function ChatPanel({
           ) : displayMessages.length === 0 ? (
             <div className="space-y-3 py-1">
               <p className="text-[0.875rem] leading-relaxed text-ink-secondary touch:[@media(max-height:499px)]:sr-only">
-                Ask about your skills, files, MCP servers or findings.
-                {briefGreeting ? null : (
+                {emptyAtlas ? (
                   <>
-                    {" "}
-                    I can open files to a section, highlight cards on the map and answer follow-ups
-                    without changing anything on disk.
-                    <span className="touch:hidden">
-                      {" "}
-                      To ask about a passage, select it and press ?.
-                    </span>
+                    Send the draft below to inspect your folders and propose a{" "}
+                    <code className="font-mono text-[0.85em]">config.json</code> update. Nothing is
+                    written until you click Apply, and any applied change can be undone.
+                  </>
+                ) : (
+                  <>
+                    Ask about your skills, files, MCP servers or findings.
+                    {briefGreeting ? null : (
+                      <>
+                        {" "}
+                        I can open files to a section, highlight cards on the map and answer
+                        follow-ups without changing anything on disk.
+                        <span className="touch:hidden">
+                          {" "}
+                          To ask about a passage, select it and press ?.
+                        </span>
+                      </>
+                    )}
                   </>
                 )}
               </p>
@@ -1124,18 +1139,20 @@ export function ChatPanel({
                 info={agentInfo}
                 named={agentInfo.installed !== null && agentInfo.installed.length < 2}
               />
-              <div className="flex flex-col gap-1.5">
-                {starterPrompts(index, { selectedId, lens, findingFilter }).map((prompt) => (
-                  <button
-                    key={prompt}
-                    type="button"
-                    className="pressable rounded-lg border border-control-edge bg-canvas px-3 py-2 text-left text-[0.8125rem] leading-snug text-ink hover:border-ink-primary hover:bg-surface-elevated hover:text-ink-primary touch:min-h-[44px]"
-                    onClick={() => send(prompt, index)}
-                  >
-                    {prompt}
-                  </button>
-                ))}
-              </div>
+              {starters.length > 0 ? (
+                <div className="flex flex-col gap-1.5">
+                  {starters.map((prompt) => (
+                    <button
+                      key={prompt}
+                      type="button"
+                      className="pressable rounded-lg border border-control-edge bg-canvas px-3 py-2 text-left text-[0.8125rem] leading-snug text-ink hover:border-ink-primary hover:bg-surface-elevated hover:text-ink-primary touch:min-h-[44px]"
+                      onClick={() => send(prompt, index)}
+                    >
+                      {prompt}
+                    </button>
+                  ))}
+                </div>
+              ) : null}
               {lastClosed && lastClosed.messages.length > 0 && !chatUndoVisible ? (
                 <button
                   type="button"
@@ -1296,7 +1313,7 @@ export function ChatPanel({
                   syncComposerHeight(event.currentTarget);
                 }}
                 onKeyDown={onKeyDown}
-                className={`scroll-none max-h-[min(7rem,144px)] w-full resize-none bg-transparent text-[0.875rem] leading-snug text-ink-primary outline-none placeholder:text-ink-muted [@media(max-height:499px)]:max-h-[64px] ${
+                className={`scroll-none max-h-[min(7rem,144px,28dvh)] w-full resize-none bg-transparent text-[0.875rem] leading-snug text-ink-primary outline-none placeholder:text-ink-muted [@media(max-height:499px)]:max-h-[64px] ${
                   compactComposer
                     ? "min-h-[32px] py-[5px] touch:min-h-[44px] touch:py-[11px]"
                     : "min-h-[28px] py-[2px] touch:min-h-[32px] touch:py-[4px]"

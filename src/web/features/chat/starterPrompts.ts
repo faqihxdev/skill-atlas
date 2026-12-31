@@ -57,6 +57,7 @@ export function starterPrompts(
   index: AtlasIndex,
   view: { selectedId: string | null; lens: ProviderId | null; findingFilter: FindingFilter },
 ): string[] {
+  if (index.atlas.nodes.length === 0) return [];
   const prompts: string[] = [];
   // A setup hint leads while nothing is selected; dismissing its note takes the starter away.
   const setup = index.atlas.findings.filter(
