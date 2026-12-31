@@ -250,6 +250,77 @@ describe("content search ranking", () => {
     expect(result.hits[0]?.nodeId).toBe("skill:whole-script");
     expect(result.truncated).toBe(true);
   });
+
+  it("does not let an earlier substring phrase hide whole-word matches later in the same file", () => {
+    const workUi = new SearchIndex([
+      makeFile({
+        nodeId: "skill:spread",
+        nodeName: "a-spread",
+        path: "SKILL.md",
+        kind: "skill",
+        text: `work\n${"filler\n".repeat(10)}ui\n`,
+      }),
+      makeFile({
+        nodeId: "skill:same-line-whole",
+        nodeName: "b-same-line-whole",
+        path: "SKILL.md",
+        kind: "skill",
+        text: "the network ui\nDo the work in the ui.\n",
+      }),
+    ]).search("work ui");
+    expect(workUi.hits.map((hit) => hit.nodeId)).toEqual(["skill:same-line-whole", "skill:spread"]);
+    expect(workUi.hits[0]?.line).toBe(2);
+
+    const workGuide = new SearchIndex([
+      makeFile({
+        nodeId: "skill:spread",
+        nodeName: "a-spread",
+        path: "SKILL.md",
+        kind: "skill",
+        text: "work\nx\nguide\n",
+      }),
+      makeFile({
+        nodeId: "skill:same-line-plus-whole",
+        nodeName: "b-same-line-plus-whole",
+        path: "SKILL.md",
+        kind: "skill",
+        text: "worktree for the guide\nwork\n",
+      }),
+    ]).search("work guide");
+    expect(workGuide.hits.map((hit) => hit.nodeId)).toEqual([
+      "skill:same-line-plus-whole",
+      "skill:spread",
+    ]);
+
+    // Underscores act as word separators so short tokens like `mcp` match `mcp_servers`.
+    const underscore = new SearchIndex([
+      makeFile({
+        nodeId: "skill:cfg",
+        nodeName: "cfg",
+        path: "SKILL.md",
+        kind: "skill",
+        text: "Configure [mcp_servers.demo] here.\n",
+      }),
+    ]).search("mcp");
+    expect(underscore.hits.map((hit) => hit.nodeId)).toEqual(["skill:cfg"]);
+  });
+
+  it("does not turn a sliced word tail on a long line into a fake whole-word short highlight", () => {
+    const pad = "z ".repeat(126);
+    const line = `xxx gui ${pad}real ui match ${pad}end\n`;
+    const index = new SearchIndex([
+      makeFile({
+        nodeId: "skill:long-ui",
+        nodeName: "long-ui",
+        path: "SKILL.md",
+        kind: "skill",
+        text: line,
+      }),
+    ]);
+    const hit = index.search("ui").hits[0];
+    expect(hit?.snippet).toContain("real ui match");
+    expect(hit?.highlights.map(([s, e]) => hit.snippet.slice(s, e))).toEqual(["ui"]);
+  });
 });
 
 describe("positions and snippets", () => {

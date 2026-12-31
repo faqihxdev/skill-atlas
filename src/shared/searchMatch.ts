@@ -2,12 +2,8 @@
 const SHORT_WORD_MAX = 3;
 
 function isWordChar(code: number): boolean {
-  return (
-    (code >= 48 && code <= 57) ||
-    (code >= 65 && code <= 90) ||
-    (code >= 97 && code <= 122) ||
-    code === 95
-  );
+  // Treat `_` as a word separator alongside `-` and `/` so identifiers like `mcp_servers` match `mcp`.
+  return (code >= 48 && code <= 57) || (code >= 65 && code <= 90) || (code >= 97 && code <= 122);
 }
 
 export function isShortWord(word: string): boolean {

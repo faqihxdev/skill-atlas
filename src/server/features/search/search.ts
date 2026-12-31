@@ -96,6 +96,13 @@ function containsAll(lower: string, words: string[]): boolean {
   return true;
 }
 
+function hasWholeWords(lower: string, words: readonly string[]): boolean {
+  for (const word of words) {
+    if (indexOfAllowed(lower, word, 0, true, true) === -1) return false;
+  }
+  return true;
+}
+
 function matchDoc(
   doc: IndexedDoc,
   phrase: string,
@@ -205,7 +212,10 @@ function matchDoc(
           phrasePos = phraseHit.pos;
           phraseBoundary = phraseHit.boundary;
         }
-      } else if (phraseStart === -1 && (!allBoundary || allStart === -1)) {
+      }
+      // Keep scanning for a whole-word all-words line until a whole-word phrase is found, so an
+      // earlier substring phrase never hides a whole-word match later in the file.
+      if (!phraseBoundary && (!allBoundary || allStart === -1)) {
         const anchorHit = findInLine(
           lower,
           anchor,
@@ -253,11 +263,11 @@ function matchDoc(
     }
   }
 
-  if (phraseStart !== -1) {
+  if (phraseStart !== -1 && (phraseBoundary || !allBoundary)) {
     return {
       doc,
       matchTier: 0,
-      wholeWord: phraseBoundary,
+      wholeWord: phraseBoundary || hasWholeWords(lower, longestFirst),
       matchingLines: allLines,
       lineStart: phraseStart,
       lineEnd: phraseEnd,
@@ -268,7 +278,7 @@ function matchDoc(
     return {
       doc,
       matchTier: 1,
-      wholeWord: allBoundary,
+      wholeWord: allBoundary || hasWholeWords(lower, longestFirst),
       matchingLines: allLines,
       lineStart: allStart,
       lineEnd: allEnd,
@@ -404,7 +414,22 @@ function buildSnippet(
     let sliceStart = Math.max(0, anchorOrig - HIGHLIGHT_WINDOW);
     let sliceEnd = Math.min(rawLine.length, anchorOrig + HIGHLIGHT_WINDOW);
     if (sliceStart > 0 && isLowSurrogate(rawLine.charCodeAt(sliceStart))) sliceStart += 1;
+    // Never start or end the window mid-word, which could turn a cut tail like `gui` into `ui`.
+    while (
+      sliceStart > 0 &&
+      sliceStart < anchorOrig &&
+      !onWordBoundary(rawLine, sliceStart, sliceStart + 1)
+    ) {
+      sliceStart += 1;
+    }
     if (sliceEnd < rawLine.length && isHighSurrogate(rawLine.charCodeAt(sliceEnd - 1))) {
+      sliceEnd -= 1;
+    }
+    while (
+      sliceEnd < rawLine.length &&
+      sliceEnd > anchorOrig &&
+      !onWordBoundary(rawLine, sliceEnd - 1, sliceEnd)
+    ) {
       sliceEnd -= 1;
     }
     clippedLeft = sliceStart > 0;

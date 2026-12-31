@@ -1,4 +1,4 @@
-import { findHighlightSpans } from "../../../shared/searchMatch.ts";
+import { findHighlightSpans, indexOfAllowed, isShortWord } from "../../../shared/searchMatch.ts";
 
 export const SEARCH_HIGHLIGHT_NAME = "search-match";
 
@@ -49,11 +49,13 @@ export function primarySpanIndex(
   if (words.length <= 1) return 0;
 
   const phrase = words.join(" ");
+  const phraseLeftReq = isShortWord(words[0] ?? "");
+  const phraseRightReq = isShortWord(words.at(-1) ?? "");
   for (let i = 0; i < spans.length; i += 1) {
     const span = spans[i];
     if (!span) continue;
     const slice = text.slice(span[0], span[1]).toLowerCase().replace(/\s+/g, " ");
-    if (slice.includes(phrase)) return i;
+    if (indexOfAllowed(slice, phrase, 0, phraseLeftReq, phraseRightReq) !== -1) return i;
   }
 
   let bestIndex = 0;
@@ -71,7 +73,8 @@ export function primarySpanIndex(
       const slice = text.slice(next[0], next[1]).toLowerCase();
       chars += next[1] - next[0];
       for (const word of words) {
-        if (slice.includes(word)) seen.add(word);
+        const short = isShortWord(word);
+        if (indexOfAllowed(slice, word, 0, short, short) !== -1) seen.add(word);
       }
     }
     if (seen.size > bestDistinct || (seen.size === bestDistinct && chars > bestChars)) {

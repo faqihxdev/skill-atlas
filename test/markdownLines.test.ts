@@ -10,7 +10,11 @@ import {
   splitFrontmatter,
 } from "../src/web/shared/utils/markdownLines.ts";
 import { remarkGfmParse } from "../src/web/shared/utils/remarkGfmParse.ts";
-import { findTermSpans, queryTerms } from "../src/web/shared/utils/searchHighlight.ts";
+import {
+  findTermSpans,
+  primarySpanIndex,
+  queryTerms,
+} from "../src/web/shared/utils/searchHighlight.ts";
 import {
   splitMarkdownBlocks,
   streamingSafeMarkdown,
@@ -404,6 +408,13 @@ describe("findTermSpans", () => {
     expect(
       findTermSpans(subOnlyWork, queryTerms("work")).map(([s, e]) => subOnlyWork.slice(s, e)),
     ).toEqual(["work"]);
+
+    // primarySpanIndex must not count `ui` inside `build` as a distinct match for `build ui`.
+    const code = `pnpm build && pnpm build:cli\n${"filler line\n".repeat(10)}build the ui\n`;
+    const terms = queryTerms("build ui");
+    const codeSpans = findTermSpans(code, terms);
+    const primary = codeSpans[primarySpanIndex(code, codeSpans, terms)];
+    expect(primary?.[0]).toBeGreaterThanOrEqual(code.indexOf("build the ui"));
   });
 });
 
