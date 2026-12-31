@@ -15,7 +15,11 @@ import { trackHorizontalOverflow } from "../../shared/ui/ScrollBox.tsx";
 import { Tip } from "../../shared/ui/Tip.tsx";
 import type { AtlasIndex } from "../../shared/utils/atlasIndex.ts";
 import { copyNodeForChat } from "../../shared/utils/clipboard.ts";
-import { defaultFile, isMarkdownFile } from "../../shared/utils/files.ts";
+import {
+  defaultFile,
+  hasRenderedView,
+  supportsRenderedLineJump,
+} from "../../shared/utils/files.ts";
 import { closeDetails, focusInspector } from "../../shared/utils/focus.ts";
 import { kindLabel, plural } from "../../shared/utils/format.ts";
 import { canWidenPanel, isPanelWide } from "../../shared/utils/panelWidth.ts";
@@ -193,10 +197,15 @@ export function Inspector({ index, node }: { index: AtlasIndex; node: AtlasNode 
     openFile && activeFile && openFile.path === activeFile.path ? openFile.nonce : 0;
 
   const fileKey = activeFile ? `${node.id}:${activeFile.path}:${activeNonce}` : null;
+  const defaultToSource = activeFile
+    ? !hasRenderedView(activeFile.path) ||
+      ((activeLine !== null || activeSection !== null) &&
+        !supportsRenderedLineJump(activeFile.path))
+    : false;
   const source = activeFile
     ? modeOverride !== null && modeOverride.key === fileKey
       ? modeOverride.source
-      : (activeSourcePref ?? !isMarkdownFile(activeFile.path))
+      : (activeSourcePref ?? defaultToSource)
     : false;
 
   const reader = useReaderView({

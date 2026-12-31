@@ -1,9 +1,36 @@
 import { hasFiles, type AtlasFile, type AtlasNode } from "../../../shared/atlas.ts";
 
 const MARKDOWN_EXT = /\.(md|mdx|markdown)$/i;
+const TABLE_EXT = /\.(csv|tsv|tab)$/i;
+const DATA_EXT = /\.(json|jsonl|ndjson|yaml|yml|toml)$/i;
+const SVG_EXT = /\.svg$/i;
+
+export type FileRenderFormat = "markdown" | "table" | "data" | "svg";
 
 export function isMarkdownFile(filePath: string): boolean {
   return MARKDOWN_EXT.test(filePath);
+}
+
+/** Classifies a file into its rendered reader format, or null when shown directly as code/text. */
+export function fileRenderFormat(filePath: string): FileRenderFormat | null {
+  if (MARKDOWN_EXT.test(filePath)) return "markdown";
+  if (TABLE_EXT.test(filePath)) return "table";
+  if (DATA_EXT.test(filePath)) return "data";
+  if (SVG_EXT.test(filePath)) return "svg";
+  return null;
+}
+
+export function hasRenderedView(filePath: string): boolean {
+  return fileRenderFormat(filePath) !== null;
+}
+
+/**
+ * Whether opening a file at a specific 1-based source line can mark and reveal that line inside
+ * its rendered view; structured trees and image previews open in highlighted Source on line jumps.
+ */
+export function supportsRenderedLineJump(filePath: string): boolean {
+  const format = fileRenderFormat(filePath);
+  return format === "markdown" || format === "table";
 }
 
 /** The file a card opens to on a single click: `SKILL.md` for skills, or the first file otherwise. */
