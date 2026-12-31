@@ -17,7 +17,7 @@ import { CopyButton, CopyIconButton } from "../../shared/ui/CopyButton.tsx";
 import { Fold } from "../../shared/ui/Fold.tsx";
 import { ProviderLogo } from "../../shared/ui/ProviderLogos.tsx";
 import { notify } from "../../shared/ui/Toasts.tsx";
-import { AGENT_INSTALLS, setupPrompt } from "../../shared/utils/agents.ts";
+import { AGENT_INSTALLS, resolveAgentModel, setupPrompt } from "../../shared/utils/agents.ts";
 import { POPOVER_COLLISION_PADDING } from "../../shared/utils/desktop.ts";
 
 export interface AgentInfo {
@@ -55,10 +55,13 @@ export function AgentPicker({
   info,
   busy,
   side = "top",
+  compact = false,
 }: {
   info: AgentInfo;
   busy: boolean;
   side?: "top" | "bottom";
+  /** Short header mode: show the agent's short name and keep the model inside the menu. */
+  compact?: boolean;
 }) {
   const anchor = useRef<HTMLSpanElement>(null);
   const models = useModelsQuery(info.active?.id ?? null);
@@ -68,12 +71,17 @@ export function AgentPicker({
   const modelList = models.data?.models ?? [];
   if (!info.active || (installed.length < 2 && modelList.length < 2)) return null;
   const active = info.active;
-  const model = info.model ?? models.data?.default ?? null;
-  const modelLabel = modelList.find((item) => item.id === model)?.label ?? model;
-  const label = `${AGENT_SHORT_NAME[active.id]}${modelLabel ? ` · ${modelLabel}` : ""}`;
+  const resolved = resolveAgentModel(
+    active.id,
+    modelList,
+    info.model,
+    models.data?.default ?? null,
+  );
+  const fullLabel = `${AGENT_SHORT_NAME[active.id]}${resolved.label ? ` · ${resolved.label}` : ""}`;
+  const triggerLabel = compact ? AGENT_SHORT_NAME[active.id] : fullLabel;
 
   const pick = (backend: AgentBackendId, nextModel: string | null) => {
-    if (backend === active.id && nextModel === model) return;
+    if (backend === active.id && (nextModel ?? "") === resolved.selectedId) return;
     switchAgent(backend, nextModel);
     if (hasMessages && backend !== active.id) {
       notify(`Next reply from ${AGENT_SHORT_NAME[backend]}, with this chat so far`);
@@ -85,11 +93,13 @@ export function AgentPicker({
       <span ref={anchor} className="inline-flex min-w-0">
         <Menu.Trigger
           data-agent-picker
-          aria-label={`Chat agent: ${label}`}
+          aria-label={`Chat agent: ${fullLabel}`}
+          title={fullLabel}
           disabled={busy}
-          className="pressable inline-flex min-h-[min(1.75rem,36px)] min-w-0 items-center gap-1 rounded-md px-1.5 text-[0.8125rem] text-ink-secondary hover:bg-surface-elevated hover:text-ink-primary disabled:opacity-50 aria-expanded:bg-surface-elevated aria-expanded:text-ink-primary touch:min-h-[44px]"
+          className="pressable inline-flex min-h-[min(1.75rem,36px)] min-w-0 items-center gap-1.5 rounded-md px-1.5 text-[0.8125rem] text-ink-secondary hover:bg-surface-elevated hover:text-ink-primary disabled:opacity-50 aria-expanded:bg-surface-elevated aria-expanded:text-ink-primary touch:min-h-[44px]"
         >
-          <span className="truncate">{label}</span>
+          <ProviderLogo provider={active.id} size={13} className="shrink-0" />
+          <span className="truncate">{triggerLabel}</span>
           <ChevronDown size={12} aria-hidden className="shrink-0" />
         </Menu.Trigger>
       </span>
@@ -120,7 +130,15 @@ export function AgentPicker({
                       className={MENU_ITEM}
                       closeOnClick
                     >
-                      <span className="flex-1">{item.label}</span>
+                      <ProviderLogo provider={item.id} size={14} className="shrink-0" />
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate">{item.label}</span>
+                        {item.keepsLocalLogs ? (
+                          <span className="block text-[0.71875rem] leading-tight text-ink-muted">
+                            Keeps local logs
+                          </span>
+                        ) : null}
+                      </span>
                       <Menu.RadioItemIndicator>
                         <Check size={14} aria-hidden />
                       </Menu.RadioItemIndicator>
@@ -129,21 +147,22 @@ export function AgentPicker({
                 </Menu.RadioGroup>
               </Menu.Group>
             ) : null}
-            {modelList.length >= 2 ? (
+            {resolved.options.length >= 2 ? (
               <Menu.Group>
                 <Menu.GroupLabel className={GROUP_LABEL}>Model</Menu.GroupLabel>
                 <Menu.RadioGroup
-                  value={model ?? ""}
+                  value={resolved.selectedId}
                   onValueChange={(next) => pick(active.id, next === "" ? null : String(next))}
                 >
-                  {modelList.map((item) => (
+                  {resolved.options.map((item) => (
                     <Menu.RadioItem
                       key={item.id}
                       value={item.id}
+                      title={item.label}
                       className={MENU_ITEM}
                       closeOnClick
                     >
-                      <span className="flex-1">{item.label}</span>
+                      <span className="min-w-0 flex-1 truncate">{item.label}</span>
                       <Menu.RadioItemIndicator>
                         <Check size={14} aria-hidden />
                       </Menu.RadioItemIndicator>
