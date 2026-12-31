@@ -910,4 +910,33 @@ describe("clearFlowLabels (Dagre label clearance)", () => {
     const clearsVertically = ly + 8 <= 78 || ly - 8 >= 158;
     expect(clearsHorizontally || clearsVertically).toBe(true);
   });
+
+  it("recognizes hand-drawn rough-node groups as solid obstacles", () => {
+    const svg =
+      '<svg id="m5" viewBox="0 0 240 220"><g class="root">' +
+      '<g class="nodes">' +
+      '<g class="rough-node default" id="m5-flowchart-A-0" transform="translate(100, 30)"><g class="basic label-container"><path d="M-40 -15 L40 -15 L40 15 L-40 15 Z"></path></g></g>' +
+      '<g class="rough-node default" id="m5-flowchart-B-1" transform="translate(100, 175)"><g class="basic label-container"><path d="M-40 -15 L40 -15 L40 15 L-40 15 Z"></path></g></g>' +
+      "</g>" +
+      '<g class="edgePaths">' +
+      '<path id="m5-L_A_B_0" class="flowchart-link" d="M100,45L100,160" marker-end="url(#m5_pointEnd)"></path>' +
+      "</g>" +
+      '<g class="edgeLabels">' +
+      '<g class="edgeLabel" transform="translate(100, 150)"><g class="label" data-id="L_A_B_0" transform="translate(-20, -8)"><foreignObject width="40" height="16"><div class="labelBkg">approved</div></foreignObject></g></g>' +
+      "</g></g></svg>";
+
+    let capturedIds: string[] = [];
+    const out = clearFlowLabels(svg, (boxes, lines) => {
+      capturedIds = boxes.map((b) => b.id);
+      return placeEdgeLabels(boxes, lines);
+    });
+    expect(capturedIds).toEqual(["m5-flowchart-A-0", "m5-flowchart-B-1"]);
+    const moved =
+      /<g class="edgeLabel" transform="translate\(([-\d.]+),\s*([-\d.]+)\)"><g class="label" data-id="L_A_B_0"/.exec(
+        out,
+      );
+    expect(moved).not.toBeNull();
+    expect(Number(moved![2])).toBeLessThanOrEqual(142);
+    expect(Number(moved![2])).toBeGreaterThanOrEqual(56);
+  });
 });

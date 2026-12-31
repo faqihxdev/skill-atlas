@@ -230,7 +230,7 @@ function spansInBand(points: readonly Point[], top: number, bottom: number): [nu
 }
 
 const ROOT_OPEN = /<g\b[^>]*\bclass="(?:[^"]*\s)?root(?:\s[^"]*)?"[^>]*>/g;
-const NODE_OPEN = /<g\b[^>]*\bclass="(?:[^"]*\s)?node(?:\s[^"]*)?"[^>]*>/g;
+const NODE_OPEN = /<g\b[^>]*\bclass="(?:[^"]*\s)?(?:rough-)?node(?:\s[^"]*)?"[^>]*>/g;
 const LABEL_GROUP_OPEN = /<g\b[^>]*\bclass="(?:[^"]*\s)?label(?:\s[^"]*)?"[^>]*>/g;
 const EDGE_LABEL_OPEN = /<g\b[^>]*\bclass="(?:[^"]*\s)?edgeLabel(?:\s[^"]*)?"[^>]*>/g;
 const CLUSTER_RECT = /<g\b[^>]*\bclass="(?:[^"]*\s)?cluster(?:\s[^"]*)?"[^>]*>\s*<rect\b([^>]*)>/g;
