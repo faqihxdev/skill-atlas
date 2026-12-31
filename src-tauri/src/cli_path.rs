@@ -567,8 +567,9 @@ pub fn uninstall_cleanup(exe_dir: &Path) -> Result<(), String> {
 mod tests {
     use super::*;
 
+    #[cfg(windows)]
     #[test]
-    fn generates_relative_cmd_and_managed_posix_shims() {
+    fn generates_relative_windows_cmd_shims() {
         let base = Path::new(r"C:\Users\José\AppData\Local\Skill Atlas");
         // Tauri's resource_dir() returns a `\\?\` canonical path while current_exe() does not.
         let cmd = windows_cmd_shim(
@@ -588,7 +589,10 @@ mod tests {
         .unwrap();
         assert!(fallback.contains(CMD_MARKER));
         assert!(fallback.contains(r"C:\Program Files\Skill Atlas\skill-atlas-node.exe"));
+    }
 
+    #[test]
+    fn generates_managed_posix_sh_shim() {
         let sh = posix_sh_shim(
             Path::new("/Applications/Skill's Atlas.app/MacOS/skill-atlas-node"),
             Path::new("/Applications/Skill's Atlas.app/Resources/cli.mjs"),
