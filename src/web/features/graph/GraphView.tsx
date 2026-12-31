@@ -75,6 +75,7 @@ import {
   buildVisualEdges,
   buildVisualNodes,
   CARD_SIZE,
+  duplicateCardOrigins,
   FIT_PADDING,
   lensView,
   linksFrom,
@@ -800,27 +801,14 @@ function GraphCanvas({
     }
     return map;
   }, [index, groups]);
-  const duplicateOrigins = useMemo(() => {
-    const map = new Map<string, string>();
-    const scope = index.atlas.scope;
-    if (!scope) return map;
-    const byKey = new Map<string, AtlasNode[]>();
-    for (const visual of visualNodes) {
-      const { node } = visual;
-      const shown = node.kind === "doc" ? node.name.replace(/^notes\//, "") : node.name;
-      const key = `${node.kind}:${node.kind === "doc" && node.role === "note" ? "note" : "main"}:${shown}`;
-      const list = byKey.get(key);
-      if (list) list.push(node);
-      else byKey.set(key, [node]);
-    }
-    for (const list of byKey.values()) {
-      if (list.length < 2) continue;
-      for (const node of list) {
-        map.set(node.id, node.id.includes(":@") ? scope.name : "Global");
-      }
-    }
-    return map;
-  }, [index.atlas.scope, visualNodes]);
+  const duplicateOrigins = useMemo(
+    () =>
+      duplicateCardOrigins(
+        visualNodes.map((visual) => visual.node),
+        index.atlas.scope,
+      ),
+    [index.atlas.scope, visualNodes],
+  );
 
   const layout = useMemo(
     () =>

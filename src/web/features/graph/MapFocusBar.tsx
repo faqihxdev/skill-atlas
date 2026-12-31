@@ -249,15 +249,15 @@ export function MapFocusBar({ index, inline = false }: { index: AtlasIndex; inli
                 className={`cap-box text-center font-medium whitespace-nowrap tabular-nums ${
                   stepIndex >= 0 ? "text-ink-primary" : "text-ink-muted"
                 }`}
-                style={{ minWidth: `${2 * String(count).length + 3}ch` }}
+                style={{ width: `${2 * String(count).length + 3}ch` }}
               >
                 {stepIndex >= 0 ? stepIndex + 1 : "–"} / {count}
-                {inline ? (
-                  <span className="ml-1 font-normal text-ink-muted">
-                    {count === 1 ? "card" : "cards"}
-                  </span>
-                ) : null}
               </span>
+              {inline ? (
+                <span aria-hidden className="cap-box shrink-0 text-ink-muted">
+                  {count === 1 ? "card" : "cards"}
+                </span>
+              ) : null}
               <Tip label="Next highlighted card" keys="]" side="bottom">
                 <button
                   type="button"

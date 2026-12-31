@@ -363,7 +363,7 @@ export function AtlasCard({ data }: NodeProps<CardNode>) {
             <span
               aria-hidden
               data-card-origin
-              className="max-w-[72px] shrink-0 truncate font-sans text-[11.5px] font-normal text-ink-muted"
+              className="max-w-[56px] min-w-[2.5rem] shrink truncate font-sans text-[11.5px] font-normal text-ink-muted"
             >
               {data.origin}
             </span>
