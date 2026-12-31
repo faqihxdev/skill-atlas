@@ -66,7 +66,8 @@ const OPEN_ARROWHEADS: Record<string, { refX: number; d: string }> = {
 
 const POINT_MARKER = /<marker\b([^>]*)>[\s\S]*?<\/marker>/g;
 const POINT_ID = /-point(End|Start)(-margin)?(?:_[\w-]*)?$/;
-const EDGE_PATHS_GROUP = /<g\b[^>]*\bclass="[^"]*\bedgePaths\b[^"]*"[^>]*>([\s\S]*?)<\/g>/g;
+const EDGE_PATHS_GROUP =
+  /<g\b[^>]*\bclass="(?:[^"]*\s)?edgePaths(?:\s[^"]*)?"[^>]*>([\s\S]*?)<\/g>/g;
 const PATH_TAG = /<path\b([^>]*)>/g;
 const SVG_STYLE = /<style\b([^>]*)>([\s\S]*?)<\/style>/gi;
 const HOISTED_KEYFRAMES = new Set(["edge-animation-frame", "dash"]);
@@ -228,10 +229,12 @@ function spansInBand(points: readonly Point[], top: number, bottom: number): [nu
   return spans;
 }
 
-const ROOT_OPEN = /<g\b[^>]*\bclass="[^"]*\broot\b[^"]*"[^>]*>/g;
-const NODE_OPEN = /<g\b[^>]*\bclass="[^"]*\bnode\b[^"]*"[^>]*>/g;
-const LABEL_GROUP_OPEN = /<g\b[^>]*\bclass="[^"]*\blabel\b[^"]*"[^>]*>/g;
-const EDGE_LABEL_OPEN = /<g\b[^>]*\bclass="edgeLabel"[^>]*>/g;
+const ROOT_OPEN = /<g\b[^>]*\bclass="(?:[^"]*\s)?root(?:\s[^"]*)?"[^>]*>/g;
+const NODE_OPEN = /<g\b[^>]*\bclass="(?:[^"]*\s)?node(?:\s[^"]*)?"[^>]*>/g;
+const LABEL_GROUP_OPEN = /<g\b[^>]*\bclass="(?:[^"]*\s)?label(?:\s[^"]*)?"[^>]*>/g;
+const EDGE_LABEL_OPEN = /<g\b[^>]*\bclass="(?:[^"]*\s)?edgeLabel(?:\s[^"]*)?"[^>]*>/g;
+const CLUSTER_RECT = /<g\b[^>]*\bclass="(?:[^"]*\s)?cluster(?:\s[^"]*)?"[^>]*>\s*<rect\b([^>]*)>/g;
+const SHAPE_OR_GROUP_TAG = /<\/g\b[^>]*>|<g\b[^>]*>|<(rect|circle|ellipse|polygon|path)\b([^>]*)>/g;
 const TRANSLATE = /\btransform="translate\(\s*([-\d.e]+)\s*[,\s]\s*([-\d.e]+)\s*\)"/;
 const G_TAG = /<\/?g\b[^>]*>/g;
 
@@ -251,13 +254,74 @@ function findGroupEnd(source: string, openEnd: number): number {
   return -1;
 }
 
-/** Runs `fn` on each `<g class="root">` in its own local coordinates, inner roots first. */
-function mapRoots(svg: string, fn: (fragment: string) => string): string {
-  ROOT_OPEN.lastIndex = 0;
-  if (!ROOT_OPEN.exec(svg)) return fn(svg);
+/** Collects opaque outer-space bounding boxes for a nested `<g class="root">` subgraph. */
+function nestedRootBoxes(openTag: string, maskedInner: string, childNested: readonly Box[]): Box[] {
+  const origin = readTranslate(openTag);
+  const found: Box[] = [];
+  for (const match of maskedInner.matchAll(CLUSTER_RECT)) {
+    const rectAttrs = match[1] ?? "";
+    const rx = attr(rectAttrs, "x");
+    const ry = attr(rectAttrs, "y");
+    const rw = attr(rectAttrs, "width");
+    const rh = attr(rectAttrs, "height");
+    if (rx === null || ry === null || rw === null || rh === null || rw <= 0 || rh <= 0) continue;
+    const rectOffset = readTranslate(rectAttrs);
+    found.push({
+      left: origin.x + rectOffset.x + rx,
+      top: origin.y + rectOffset.y + ry,
+      right: origin.x + rectOffset.x + rx + rw,
+      bottom: origin.y + rectOffset.y + ry + rh,
+    });
+  }
+  if (found.length > 0) return found;
 
-  const processScope = (scope: string): string => {
+  // Fallback for a nested root without a `<g class="cluster"><rect>`: bound its local content.
+  let union: Box | null = null;
+  for (const child of childNested) {
+    union = mergeBounds(union, {
+      left: origin.x + child.left,
+      top: origin.y + child.top,
+      right: origin.x + child.right,
+      bottom: origin.y + child.bottom,
+    });
+  }
+  let cursor = 0;
+  while (cursor < maskedInner.length) {
+    NODE_OPEN.lastIndex = cursor;
+    const match = NODE_OPEN.exec(maskedInner);
+    if (!match) break;
+    const openEnd = match.index + match[0].length;
+    const closeEnd = findGroupEnd(maskedInner, openEnd);
+    if (closeEnd === -1) break;
+    const local = shapeBounds(maskedInner.slice(openEnd, closeEnd - 4));
+    if (local && local.right > local.left && local.bottom > local.top) {
+      const nodeOrigin = readTranslate(match[0]);
+      union = mergeBounds(union, {
+        left: origin.x + nodeOrigin.x + local.left,
+        top: origin.y + nodeOrigin.y + local.top,
+        right: origin.x + nodeOrigin.x + local.right,
+        bottom: origin.y + nodeOrigin.y + local.bottom,
+      });
+    }
+    cursor = closeEnd;
+  }
+  return union ? [union] : [];
+}
+
+/**
+ * Runs `fn` on each `<g class="root">` in its own local coordinates, inner roots first, passing
+ * each direct nested root's translated bounding boxes as solid obstacles for the enclosing root.
+ */
+function mapRoots(
+  svg: string,
+  fn: (fragment: string, nestedBoxes: readonly Box[]) => string,
+): string {
+  ROOT_OPEN.lastIndex = 0;
+  if (!ROOT_OPEN.exec(svg)) return fn(svg, []);
+
+  const processScope = (scope: string): { html: string; masked: string; childBoxes: Box[] } => {
     const nested: string[] = [];
+    const nestedBoxes: Box[] = [];
     let masked = "";
     let cursor = 0;
     let searchFrom = 0;
@@ -269,19 +333,24 @@ function mapRoots(svg: string, fn: (fragment: string) => string): string {
       const closeEnd = findGroupEnd(scope, openEnd);
       if (closeEnd === -1) break;
       const inner = scope.slice(openEnd, closeEnd - 4);
-      const processedInner = processScope(inner);
+      const child = processScope(inner);
+      nestedBoxes.push(...nestedRootBoxes(match[0], child.masked, child.childBoxes));
       const token = `\0ROOT_${nested.length}\0`;
-      nested.push(`${match[0]}${processedInner}</g>`);
+      nested.push(`${match[0]}${child.html}</g>`);
       masked += scope.slice(cursor, match.index) + token;
       cursor = closeEnd;
       searchFrom = closeEnd;
     }
     masked += scope.slice(cursor);
-    const transformed = fn(masked);
-    return transformed.replace(/\0ROOT_(\d+)\0/g, (_m, idx: string) => nested[Number(idx)] ?? "");
+    const transformed = fn(masked, nestedBoxes);
+    return {
+      html: transformed.replace(/\0ROOT_(\d+)\0/g, (_m, idx: string) => nested[Number(idx)] ?? ""),
+      masked,
+      childBoxes: nestedBoxes,
+    };
   };
 
-  return processScope(svg);
+  return processScope(svg).html;
 }
 
 function readTranslate(attrs: string): Point {
@@ -332,79 +401,92 @@ function mergeBounds(a: Box | null, b: Box | null): Box | null {
 function shapeBounds(inner: string): Box | null {
   const shapesOnly = stripLabelGroups(inner);
   let bounds: Box | null = null;
-  for (const match of shapesOnly.matchAll(/<rect\b([^>]*)>/g)) {
-    const attrs = match[1] ?? "";
-    const rx = attr(attrs, "x");
-    const ry = attr(attrs, "y");
-    const rw = attr(attrs, "width");
-    const rh = attr(attrs, "height");
-    if (rx === null || ry === null || rw === null || rh === null || rw <= 0 || rh <= 0) continue;
-    const offset = readTranslate(attrs);
-    bounds = mergeBounds(bounds, {
-      left: rx + offset.x,
-      top: ry + offset.y,
-      right: rx + rw + offset.x,
-      bottom: ry + rh + offset.y,
-    });
-  }
-  for (const match of shapesOnly.matchAll(/<circle\b([^>]*)>/g)) {
-    const attrs = match[1] ?? "";
-    const r = attr(attrs, "r");
-    if (r === null || r <= 0) continue;
-    const cx = attr(attrs, "cx") ?? 0;
-    const cy = attr(attrs, "cy") ?? 0;
-    const offset = readTranslate(attrs);
-    bounds = mergeBounds(bounds, {
-      left: cx - r + offset.x,
-      top: cy - r + offset.y,
-      right: cx + r + offset.x,
-      bottom: cy + r + offset.y,
-    });
-  }
-  for (const match of shapesOnly.matchAll(/<ellipse\b([^>]*)>/g)) {
-    const attrs = match[1] ?? "";
-    const rx = attr(attrs, "rx");
-    const ry = attr(attrs, "ry");
-    if (rx === null || ry === null || rx <= 0 || ry <= 0) continue;
-    const cx = attr(attrs, "cx") ?? 0;
-    const cy = attr(attrs, "cy") ?? 0;
-    const offset = readTranslate(attrs);
-    bounds = mergeBounds(bounds, {
-      left: cx - rx + offset.x,
-      top: cy - ry + offset.y,
-      right: cx + rx + offset.x,
-      bottom: cy + ry + offset.y,
-    });
-  }
-  for (const match of shapesOnly.matchAll(/<polygon\b([^>]*)>/g)) {
-    const attrs = match[1] ?? "";
-    const raw = /\bpoints="([^"]*)"/.exec(attrs)?.[1];
-    if (!raw) continue;
-    const nums = raw.match(/[-\d.e]+/g)?.map(Number) ?? [];
-    const offset = readTranslate(attrs);
-    for (let i = 0; i + 1 < nums.length; i += 2) {
-      const px = nums[i];
-      const py = nums[i + 1];
-      if (px === undefined || py === undefined || !Number.isFinite(px) || !Number.isFinite(py)) {
-        continue;
-      }
-      bounds = extendBounds(bounds, px + offset.x, py + offset.y);
+  const stack: Point[] = [{ x: 0, y: 0 }];
+  SHAPE_OR_GROUP_TAG.lastIndex = 0;
+  for (
+    let match = SHAPE_OR_GROUP_TAG.exec(shapesOnly);
+    match !== null;
+    match = SHAPE_OR_GROUP_TAG.exec(shapesOnly)
+  ) {
+    const tag = match[0];
+    if (tag.startsWith("</g")) {
+      if (stack.length > 1) stack.pop();
+      continue;
     }
-  }
-  for (const match of shapesOnly.matchAll(PATH_TAG)) {
-    const attrs = match[1] ?? "";
-    const d = /\bd="([^"]*)"/.exec(attrs)?.[1] ?? "";
-    if (d === "") continue;
-    const offset = readTranslate(attrs);
-    for (const pt of flattenPath(d)) {
-      bounds = extendBounds(bounds, pt.x + offset.x, pt.y + offset.y);
+    const base = stack.at(-1) ?? { x: 0, y: 0 };
+    if (tag.startsWith("<g")) {
+      if (!tag.endsWith("/>")) {
+        const delta = readTranslate(tag);
+        stack.push({ x: base.x + delta.x, y: base.y + delta.y });
+      }
+      continue;
+    }
+    const kind = match[1];
+    const attrs = match[2] ?? "";
+    const delta = readTranslate(attrs);
+    const ox = base.x + delta.x;
+    const oy = base.y + delta.y;
+
+    if (kind === "rect") {
+      const rx = attr(attrs, "x");
+      const ry = attr(attrs, "y");
+      const rw = attr(attrs, "width");
+      const rh = attr(attrs, "height");
+      if (rx === null || ry === null || rw === null || rh === null || rw <= 0 || rh <= 0) continue;
+      bounds = mergeBounds(bounds, {
+        left: rx + ox,
+        top: ry + oy,
+        right: rx + rw + ox,
+        bottom: ry + rh + oy,
+      });
+    } else if (kind === "circle") {
+      const r = attr(attrs, "r");
+      if (r === null || r <= 0) continue;
+      const cx = attr(attrs, "cx") ?? 0;
+      const cy = attr(attrs, "cy") ?? 0;
+      bounds = mergeBounds(bounds, {
+        left: cx - r + ox,
+        top: cy - r + oy,
+        right: cx + r + ox,
+        bottom: cy + r + oy,
+      });
+    } else if (kind === "ellipse") {
+      const rx = attr(attrs, "rx");
+      const ry = attr(attrs, "ry");
+      if (rx === null || ry === null || rx <= 0 || ry <= 0) continue;
+      const cx = attr(attrs, "cx") ?? 0;
+      const cy = attr(attrs, "cy") ?? 0;
+      bounds = mergeBounds(bounds, {
+        left: cx - rx + ox,
+        top: cy - ry + oy,
+        right: cx + rx + ox,
+        bottom: cy + ry + oy,
+      });
+    } else if (kind === "polygon") {
+      const raw = /\bpoints="([^"]*)"/.exec(attrs)?.[1];
+      if (!raw) continue;
+      const nums = raw.match(/[-\d.e]+/g)?.map(Number) ?? [];
+      for (let i = 0; i + 1 < nums.length; i += 2) {
+        const px = nums[i];
+        const py = nums[i + 1];
+        if (px === undefined || py === undefined || !Number.isFinite(px) || !Number.isFinite(py)) {
+          continue;
+        }
+        bounds = extendBounds(bounds, px + ox, py + oy);
+      }
+    } else if (kind === "path") {
+      const d = /\bd="([^"]*)"/.exec(attrs)?.[1] ?? "";
+      if (d === "") continue;
+      for (const pt of flattenPath(d)) {
+        bounds = extendBounds(bounds, pt.x + ox, pt.y + oy);
+      }
     }
   }
   if (bounds) return bounds;
 
   // Fallback for unfamiliar node shapes: bound from the node's own label foreignObject plus padding.
   const fo =
-    /<g\b[^>]*\bclass="[^"]*\blabel\b[^"]*"([^>]*)>[\s\S]*?<foreignObject\b[^>]*\bwidth="([\d.]+)"[^>]*\bheight="([\d.]+)"/.exec(
+    /<g\b[^>]*\bclass="(?:[^"]*\s)?label(?:\s[^"]*)?"([^>]*)>[\s\S]*?<foreignObject\b[^>]*\bwidth="([\d.]+)"[^>]*\bheight="([\d.]+)"/.exec(
       inner,
     );
   if (!fo) return null;
@@ -462,9 +544,25 @@ export function clearFlowLabels(svg: string, placer: EdgeLabelPlacer): string {
     rootTags.length <= 1 && !rootTags.some((tag) => /\btransform=/.test(tag[0]));
   let movedBounds: Box | null = null;
 
-  const updated = mapRoots(svg, (fragment) => {
+  const updated = mapRoots(svg, (fragment, nestedBoxes) => {
     const boxes: PlacedBox[] = [];
     const leafBoxes: PlacedBox[] = [];
+    for (let i = 0; i < nestedBoxes.length; i += 1) {
+      const rect = nestedBoxes[i];
+      if (!rect || rect.right <= rect.left || rect.bottom <= rect.top) continue;
+      const box: PlacedBox = {
+        id: `nested-root-${i}`,
+        x: (rect.left + rect.right) / 2,
+        y: (rect.top + rect.bottom) / 2,
+        width: rect.right - rect.left,
+        height: rect.bottom - rect.top,
+        shape: "box",
+        isGroup: false,
+        parentId: null,
+      };
+      boxes.push(box);
+      leafBoxes.push(box);
+    }
     let nodeCursor = 0;
     while (nodeCursor < fragment.length) {
       NODE_OPEN.lastIndex = nodeCursor;
@@ -565,7 +663,10 @@ export function clearFlowLabels(svg: string, placer: EdgeLabelPlacer): string {
       if (closeEnd === -1) break;
       const openTag = match[0];
       const inner = fragment.slice(openEnd, closeEnd - 4);
-      const labelMatch = /<g\b[^>]*\bclass="label"([^>]*)>\s*<foreignObject\b([^>]*)>/.exec(inner);
+      const labelMatch =
+        /<g\b[^>]*\bclass="(?:[^"]*\s)?label(?:\s[^"]*)?"([^>]*)>\s*<foreignObject\b([^>]*)>/.exec(
+          inner,
+        );
       if (labelMatch) {
         const labelAttrs = labelMatch[1] ?? "";
         const foAttrs = labelMatch[2] ?? "";

@@ -16,6 +16,7 @@ import {
   openArrowheads,
   stripSvgKeyframes,
 } from "../src/web/shared/ui/mermaidRender.ts";
+import { flattenPath } from "../src/web/shared/utils/svgPath.ts";
 
 // Mermaid 12.4.1's point and circle markers, as `insertMarkers` writes them.
 const pointEnd = (id: string, extra = "") =>
@@ -812,5 +813,101 @@ describe("clearFlowLabels (Dagre label clearance)", () => {
     expect(vb).not.toBeNull();
     const right = Number(vb![1]) + Number(vb![3]);
     expect(right).toBeGreaterThanOrEqual(144);
+  });
+
+  it("flattens relative commands and elliptical arcs for Mermaid cylinder paths", () => {
+    const cylinder = "M0,10 a40,10 0,0,0 80,0 a40,10 0,0,0 -80,0 l0,30 a40,10 0,0,0 80,0 l0,-30";
+    const pts = flattenPath(cylinder);
+    const xs = pts.map((p) => p.x);
+    const ys = pts.map((p) => p.y);
+    expect(Math.min(...xs)).toBeCloseTo(0, 2);
+    expect(Math.max(...xs)).toBeCloseTo(80, 2);
+    expect(Math.min(...ys)).toBeCloseTo(0, 2);
+    expect(Math.max(...ys)).toBeCloseTo(50, 2);
+
+    // Compact SVG arc flags without separators (0180 -> largeArc=0, sweep=1, dx=80).
+    const compact = flattenPath("M0,10a40,10 0 0180,0");
+    expect(compact.at(-1)?.x).toBeCloseTo(80, 2);
+    expect(Math.min(...compact.map((p) => p.y))).toBeCloseTo(0, 2);
+  });
+
+  it("measures exact painted bounds for stadiums, double circles, and cylinders", () => {
+    const svg =
+      '<svg id="m3" viewBox="0 0 300 260"><g class="root">' +
+      '<g class="nodes">' +
+      '<g class="node default" id="m3-flowchart-A-0" transform="translate(50, 40)">' +
+      '<g class="basic label-container outer-path"><path d="M-20 -12 L20 -12 A12 12 0 0 1 20 12 L-20 12 A12 12 0 0 1 -20 -12 Z"></path></g>' +
+      '<g class="label" transform="translate(-14, -7)"><foreignObject width="28" height="14"><div>Start</div></foreignObject></g>' +
+      "</g>" +
+      '<g class="node default" id="m3-flowchart-B-1" transform="translate(150, 40)">' +
+      '<g class="basic label-container"><circle class="outer-circle" r="30" cx="0" cy="0"></circle><circle class="inner-circle" r="25" cx="0" cy="0"></circle></g>' +
+      '<g class="label" transform="translate(-17, -7)"><foreignObject width="34" height="14"><div>Double</div></foreignObject></g>' +
+      "</g>" +
+      '<g class="node default" id="m3-flowchart-C-2" transform="translate(150, 160)">' +
+      '<path d="M0,10 a40,10 0,0,0 80,0 a40,10 0,0,0 -80,0 l0,30 a40,10 0,0,0 80,0 l0,-30" class="basic label-container outer-path" transform="translate(-40, -25)"></path>' +
+      '<g class="label" transform="translate(-30, -4)"><foreignObject width="60" height="14"><div>Database</div></foreignObject></g>' +
+      "</g>" +
+      "</g>" +
+      '<g class="edgePaths">' +
+      '<path id="m3-L_B_C_0" class="flowchart-link" d="M150,70L150,135" marker-end="url(#m3_pointEnd)"></path>' +
+      "</g>" +
+      '<g class="edgeLabels">' +
+      '<g class="edgeLabel" transform="translate(150, 102)"><g class="label" data-id="L_B_C_0" transform="translate(-18, -8)"><foreignObject width="36" height="16"><div class="labelBkg">save</div></foreignObject></g></g>' +
+      "</g></g></svg>";
+
+    let captured: readonly { id: string; x: number; y: number; width: number; height: number }[] =
+      [];
+    clearFlowLabels(svg, (boxes, lines) => {
+      captured = boxes;
+      return placeEdgeLabels(boxes, lines);
+    });
+
+    const stadium = captured.find((b) => b.id === "m3-flowchart-A-0");
+    const dblCircle = captured.find((b) => b.id === "m3-flowchart-B-1");
+    const cylinder = captured.find((b) => b.id === "m3-flowchart-C-2");
+    expect(stadium).toMatchObject({ x: 50, y: 40 });
+    expect(stadium?.width).toBeCloseTo(64, 1);
+    expect(stadium?.height).toBeCloseTo(24, 1);
+    expect(dblCircle).toMatchObject({ x: 150, y: 40, width: 60, height: 60 });
+    expect(cylinder).toMatchObject({ x: 150, y: 160 });
+    expect(cylinder?.width).toBeCloseTo(80, 1);
+    expect(cylinder?.height).toBeCloseTo(50, 1);
+  });
+
+  it("treats translated nested root subgraphs as solid obstacles for outer labels", () => {
+    // Nested subgraph S1 translates to (100, 80) with cluster rect (8, -2, 200, 80) -> outer x [108, 308], y [78, 158].
+    // Outer edge passes right beside S1 along x=96, y 30..210 with label centered at (96, 120) overlapping S1.
+    const nested =
+      '<g class="root" transform="translate(100, 80)">' +
+      '<g class="clusters"><g class="cluster" id="m4-S1"><rect x="8" y="-2" width="200" height="80"></rect>' +
+      '<g class="cluster-label" transform="translate(60, 2)"><foreignObject width="80" height="16"><div>Stage one</div></foreignObject></g></g></g>' +
+      '<g class="nodes"><g class="node" id="m4-N1" transform="translate(50, 40)"><rect x="-20" y="-12" width="40" height="24"></rect></g></g>' +
+      "</g>";
+    const svg =
+      '<svg id="m4" viewBox="0 0 340 240"><g class="root">' +
+      '<g class="nodes">' +
+      '<g class="node" id="m4-N0" transform="translate(96, 20)"><rect x="-20" y="-10" width="40" height="20"></rect></g>' +
+      nested +
+      '<g class="node" id="m4-N7" transform="translate(96, 220)"><rect x="-20" y="-10" width="40" height="20"></rect></g>' +
+      "</g>" +
+      '<g class="edgePaths">' +
+      '<path id="m4-L_N0_N7_0" class="flowchart-link" d="M96,30L96,210" marker-end="url(#m4_pointEnd)"></path>' +
+      "</g>" +
+      '<g class="edgeLabels">' +
+      '<g class="edgeLabel" transform="translate(96, 120)"><g class="label" data-id="L_N0_N7_0" transform="translate(-24, -8)"><foreignObject width="48" height="16"><div class="labelBkg">skip</div></foreignObject></g></g>' +
+      "</g></g></svg>";
+
+    const out = clearFlowLabels(svg, placeEdgeLabels);
+    const moved =
+      /<g class="edgeLabel" transform="translate\(([-\d.]+),\s*([-\d.]+)\)"><g class="label" data-id="L_N0_N7_0"/.exec(
+        out,
+      );
+    expect(moved).not.toBeNull();
+    const lx = Number(moved![1]);
+    const ly = Number(moved![2]);
+    // Label box is 48x16 (half-width 24, half-height 8). It must stay clear of S1 [108..308] x [78..158].
+    const clearsHorizontally = lx + 24 <= 108 || lx - 24 >= 308;
+    const clearsVertically = ly + 8 <= 78 || ly - 8 >= 158;
+    expect(clearsHorizontally || clearsVertically).toBe(true);
   });
 });
