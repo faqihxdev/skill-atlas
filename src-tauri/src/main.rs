@@ -64,10 +64,25 @@ impl Backend {
         self.ready.load(Ordering::SeqCst) && !self.attached.load(Ordering::SeqCst)
     }
 
+    fn has_owned_child(&self) -> bool {
+        self.owned.lock().is_ok_and(|guard| guard.is_some())
+    }
+
+    /// True only when no owned child is held, so a recovering owned sidecar is never misclassified
+    /// as an external attached server.
+    fn can_attach_external(&self) -> bool {
+        Self::should_attach_external(self.owns_server(), self.has_owned_child())
+    }
+
+    fn should_attach_external(owns_server: bool, has_owned_child: bool) -> bool {
+        !owns_server && !has_owned_child
+    }
+
     /// Applies an HTTP health probe for a live owned sidecar; returns `(running, tray_changed)`.
     fn sync_owned_health(&self, healthy: bool) -> (bool, bool) {
         let was_ready = self.ready.swap(healthy, Ordering::SeqCst);
-        (healthy, was_ready != healthy)
+        let was_attached = self.attached.swap(false, Ordering::SeqCst);
+        (healthy, was_ready != healthy || was_attached)
     }
 }
 
@@ -409,7 +424,7 @@ async fn set_start_at_login(app: AppHandle, enabled: bool) -> Result<DesktopStat
                 &task_name,
                 &paths.log_file,
             )?;
-            if standalone && !backend.owns_server() {
+            if standalone && !backend.owns_server() && !backend.has_owned_child() {
                 return Err(
                     "Skill Atlas is running from a separate login task. Use Switch to tray app instead."
                         .into(),
@@ -453,13 +468,16 @@ async fn start_local_server(app: AppHandle) -> Result<DesktopStateDto, String> {
         {
             return collect_desktop_state(&app);
         }
-        if !backend.owns_server()
+        if backend.can_attach_external()
             && server_url(&app).is_some_and(|url| sidecar::health_ok(url.as_str()))
         {
             backend.attached.store(true, Ordering::SeqCst);
             backend.ready.store(true, Ordering::SeqCst);
             update_tray_chrome(&app);
             return collect_desktop_state(&app);
+        }
+        if let Some(prev) = backend.owned.lock().ok().and_then(|mut guard| guard.take()) {
+            prev.stop();
         }
         if let Some(prev) = backend.owned.lock().ok().and_then(|mut guard| guard.take()) {
             prev.stop();
@@ -485,6 +503,7 @@ async fn switch_to_tray_owner(app: AppHandle) -> Result<DesktopStateDto, String>
             &task_name,
             &paths.log_file,
         )?;
+        sync_server_liveness(&app);
 
         if backend.owns_server() {
             let (prev_keep_in_tray, was_login_enabled) =
@@ -541,6 +560,9 @@ async fn switch_to_tray_owner(app: AppHandle) -> Result<DesktopStateDto, String>
             }
         }
 
+        if let Some(prev) = backend.owned.lock().ok().and_then(|mut guard| guard.take()) {
+            prev.stop();
+        }
         spawn_owned_sidecar(&app, &paths)?;
         if let Some(error) = removal_warning {
             return Err(format!(
@@ -886,5 +908,24 @@ mod tests {
         assert_eq!(backend.sync_owned_health(true), (true, true));
         assert!(backend.owns_server());
         assert!(backend.should_hide_on_close());
+
+        // If `attached` was ever set while an owned child existed, syncing owned health clears it.
+        backend.attached.store(true, Ordering::SeqCst);
+        assert_eq!(backend.sync_owned_health(true), (true, true));
+        assert!(!backend.attached.load(Ordering::SeqCst));
+        assert!(backend.owns_server());
+    }
+
+    #[test]
+    fn held_owned_child_never_falls_into_external_attach_even_when_unready() {
+        assert!(!Backend::should_attach_external(false, true));
+        assert!(!Backend::should_attach_external(true, true));
+        assert!(!Backend::should_attach_external(true, false));
+        assert!(Backend::should_attach_external(false, false));
+
+        let backend = Backend::default();
+        assert!(backend.can_attach_external());
+        backend.ready.store(true, Ordering::SeqCst);
+        assert!(!backend.can_attach_external());
     }
 }
