@@ -387,6 +387,23 @@ describe("findTermSpans", () => {
       "TargetWord",
       "TARGETWORD",
     ]);
+
+    // Short words (<= 3 chars) never highlight inside longer words; longer words prefer whole words
+    // when present and fall back to substrings only when no whole-word occurrence exists.
+    const shortLine = "Continuing the UI review in ui-ux.";
+    expect(
+      findTermSpans(shortLine, queryTerms("ui")).map(([s, e]) => shortLine.slice(s, e)),
+    ).toEqual(["UI", "ui"]);
+    expect(findTermSpans("Continuing the build guide.", queryTerms("ui"))).toEqual([]);
+
+    const mixedWork = "Do work inside a worktree.";
+    expect(
+      findTermSpans(mixedWork, queryTerms("work")).map(([s, e]) => mixedWork.slice(s, e)),
+    ).toEqual(["work"]);
+    const subOnlyWork = "Create a worktree first.";
+    expect(
+      findTermSpans(subOnlyWork, queryTerms("work")).map(([s, e]) => subOnlyWork.slice(s, e)),
+    ).toEqual(["work"]);
   });
 });
 

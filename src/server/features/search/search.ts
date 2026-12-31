@@ -1,5 +1,13 @@
 import path from "node:path";
 import type { SearchHighlight, SearchHit, SearchResponse } from "../../../shared/atlas.ts";
+import {
+  findHighlightSpans,
+  indexOfAllowed,
+  isHighSurrogate,
+  isLowSurrogate,
+  isShortWord,
+  onWordBoundary,
+} from "../../../shared/searchMatch.ts";
 import type { ScannedFileText } from "../../shared/model.ts";
 
 const MAX_HITS = 20;
@@ -53,65 +61,37 @@ function classifyFile(file: ScannedFileText): { fileTier: FileTier; fileSubTier:
   return { fileTier: 1, fileSubTier: file.kind === "script" ? 0 : 1 };
 }
 
-function isWordChar(code: number): boolean {
-  return (
-    (code >= 48 && code <= 57) ||
-    (code >= 65 && code <= 90) ||
-    (code >= 97 && code <= 122) ||
-    code === 95
-  );
-}
-
-function isHighSurrogate(code: number): boolean {
-  return code >= 0xd800 && code <= 0xdbff;
-}
-
-function isLowSurrogate(code: number): boolean {
-  return code >= 0xdc00 && code <= 0xdfff;
-}
-
-function onWordBoundary(text: string, start: number, end: number): boolean {
-  const leftOk =
-    start === 0 || !isWordChar(text.charCodeAt(start)) || !isWordChar(text.charCodeAt(start - 1));
-  const rightOk =
-    end >= text.length ||
-    !isWordChar(text.charCodeAt(end - 1)) ||
-    !isWordChar(text.charCodeAt(end));
-  return leftOk && rightOk;
-}
-
 interface LineMatch {
   pos: number;
   boundary: boolean;
 }
 
-/** Finds a term on `[lineStart, lineEnd)`, preferring a whole-word match when `wantBoundary` is true. */
+/** Finds an allowed match on `[firstPos, lineEnd)`, preferring a whole-word match when `wantBoundary` is true. */
 function findInLine(
   lower: string,
   term: string,
   firstPos: number,
   lineEnd: number,
   wantBoundary: boolean,
+  requireLeft: boolean,
+  requireRight: boolean,
 ): LineMatch {
-  if (onWordBoundary(lower, firstPos, firstPos + term.length) || !wantBoundary) {
-    return { pos: firstPos, boundary: onWordBoundary(lower, firstPos, firstPos + term.length) };
+  const firstBoundary = onWordBoundary(lower, firstPos, firstPos + term.length);
+  if (firstBoundary || !wantBoundary || (requireLeft && requireRight)) {
+    return { pos: firstPos, boundary: firstBoundary };
   }
-  // Slice only this single line so scanning for another boundary occurrence never walks past lineEnd.
-  const line = lower.slice(firstPos, lineEnd);
-  let offset = term.length;
-  while (offset + term.length <= line.length) {
-    const next = line.indexOf(term, offset);
-    if (next === -1) break;
-    const abs = firstPos + next;
-    if (onWordBoundary(lower, abs, abs + term.length)) return { pos: abs, boundary: true };
-    offset = next + term.length;
+  let pos = indexOfAllowed(lower, term, firstPos + 1, requireLeft, requireRight);
+  while (pos !== -1 && pos + term.length <= lineEnd) {
+    if (onWordBoundary(lower, pos, pos + term.length)) return { pos, boundary: true };
+    pos = indexOfAllowed(lower, term, pos + 1, requireLeft, requireRight);
   }
   return { pos: firstPos, boundary: false };
 }
 
 function containsAll(lower: string, words: string[]): boolean {
   for (const word of words) {
-    if (!lower.includes(word)) return false;
+    const short = isShortWord(word);
+    if (indexOfAllowed(lower, word, 0, short, short) === -1) return false;
   }
   return true;
 }
@@ -119,6 +99,7 @@ function containsAll(lower: string, words: string[]): boolean {
 function matchDoc(
   doc: IndexedDoc,
   phrase: string,
+  words: string[],
   longestFirst: string[],
   hasDistinctPhrase: boolean,
 ): Candidate | null {
@@ -126,9 +107,12 @@ function matchDoc(
   const wordCount = longestFirst.length;
   const anchor = longestFirst[0];
   if (!anchor) return null;
+  const anchorShort = isShortWord(anchor);
+  const phraseLeftReq = isShortWord(words[0] ?? "");
+  const phraseRightReq = isShortWord(words.at(-1) ?? "");
 
   // Locate each word once; these pointers advance monotonically across the file so scanning stays O(N).
-  const anchorFirst = lower.indexOf(anchor, 0);
+  const anchorFirst = indexOfAllowed(lower, anchor, 0, anchorShort, anchorShort);
   if (anchorFirst === -1) return null;
 
   let nextWordPos: number[] | null = null;
@@ -136,14 +120,22 @@ function matchDoc(
     nextWordPos = new Array<number>(wordCount);
     nextWordPos[0] = anchorFirst;
     for (let i = 1; i < wordCount; i += 1) {
-      const p = lower.indexOf(longestFirst[i]!, 0);
+      const word = longestFirst[i]!;
+      const short = isShortWord(word);
+      const p = indexOfAllowed(lower, word, 0, short, short);
       if (p === -1) return null;
       nextWordPos[i] = p;
     }
   }
 
   let nextPhrasePos = hasDistinctPhrase
-    ? lower.indexOf(phrase, Math.max(0, anchorFirst - phrase.length))
+    ? indexOfAllowed(
+        lower,
+        phrase,
+        Math.max(0, anchorFirst - phrase.length),
+        phraseLeftReq,
+        phraseRightReq,
+      )
     : 0;
 
   const len = lower.length;
@@ -151,16 +143,16 @@ function matchDoc(
   let phraseStart = -1;
   let phraseEnd = -1;
   let phrasePos = -1;
-  let phraseBoundary: boolean = false;
+  let phraseBoundary = false;
 
   let allStart = -1;
   let allEnd = -1;
   let allPos = -1;
-  let allBoundary: boolean = false;
+  let allBoundary = false;
 
   let cursor = anchorFirst;
   while (cursor < len) {
-    const pos = lower.indexOf(anchor, cursor);
+    const pos = indexOfAllowed(lower, anchor, cursor, anchorShort, anchorShort);
     if (pos === -1) break;
     const lineStart = lower.lastIndexOf("\n", pos) + 1;
     const nextNl = lower.indexOf("\n", pos + anchor.length);
@@ -172,9 +164,10 @@ function matchDoc(
       let exhausted = false;
       for (let i = 1; i < wordCount; i += 1) {
         const word = longestFirst[i]!;
+        const short = isShortWord(word);
         let p = nextWordPos[i]!;
         if (p < lineStart) {
-          p = lower.indexOf(word, lineStart);
+          p = indexOfAllowed(lower, word, lineStart, short, short);
           nextWordPos[i] = p;
         }
         if (p === -1) {
@@ -194,7 +187,7 @@ function matchDoc(
 
     if (hasDistinctPhrase) {
       if (nextPhrasePos !== -1 && nextPhrasePos < lineStart) {
-        nextPhrasePos = lower.indexOf(phrase, lineStart);
+        nextPhrasePos = indexOfAllowed(lower, phrase, lineStart, phraseLeftReq, phraseRightReq);
       }
       if (nextPhrasePos !== -1 && nextPhrasePos + phrase.length <= lineEnd) {
         const phraseHit: LineMatch = findInLine(
@@ -203,6 +196,8 @@ function matchDoc(
           nextPhrasePos,
           lineEnd,
           !phraseBoundary,
+          phraseLeftReq,
+          phraseRightReq,
         );
         if (phraseStart === -1 || (!phraseBoundary && phraseHit.boundary)) {
           phraseStart = lineStart;
@@ -210,17 +205,45 @@ function matchDoc(
           phrasePos = phraseHit.pos;
           phraseBoundary = phraseHit.boundary;
         }
-      } else if (phraseStart === -1) {
-        const anchorHit: LineMatch = findInLine(lower, anchor, pos, lineEnd, !allBoundary);
-        if (allStart === -1 || (!allBoundary && anchorHit.boundary)) {
+      } else if (phraseStart === -1 && (!allBoundary || allStart === -1)) {
+        const anchorHit = findInLine(
+          lower,
+          anchor,
+          pos,
+          lineEnd,
+          !allBoundary,
+          anchorShort,
+          anchorShort,
+        );
+        let lineWhole = anchorHit.boundary;
+        if (lineWhole && nextWordPos !== null) {
+          for (let i = 1; i < wordCount; i += 1) {
+            const word = longestFirst[i]!;
+            const short = isShortWord(word);
+            const hit = findInLine(lower, word, nextWordPos[i]!, lineEnd, true, short, short);
+            if (!hit.boundary) {
+              lineWhole = false;
+              break;
+            }
+          }
+        }
+        if (allStart === -1 || (!allBoundary && lineWhole)) {
           allStart = lineStart;
           allEnd = lineEnd;
           allPos = anchorHit.pos;
-          allBoundary = anchorHit.boundary;
+          allBoundary = lineWhole;
         }
       }
     } else {
-      const singleHit: LineMatch = findInLine(lower, anchor, pos, lineEnd, !phraseBoundary);
+      const singleHit: LineMatch = findInLine(
+        lower,
+        anchor,
+        pos,
+        lineEnd,
+        !phraseBoundary,
+        anchorShort,
+        anchorShort,
+      );
       if (phraseStart === -1 || (!phraseBoundary && singleHit.boundary)) {
         phraseStart = lineStart;
         phraseEnd = lineEnd;
@@ -253,55 +276,68 @@ function matchDoc(
     };
   }
 
-  // Words are spread across different lines: pick the line with the most distinct query words.
+  // Words are spread across different lines: pick the line with the most distinct query words,
+  // preferring whole-word matches and tracking whether every query word matched whole-word.
   const lineHits = new Map<
     number,
-    { end: number; distinct: number; boundary: boolean; firstPos: number }
+    { end: number; distinct: number; wholeDistinct: number; firstPos: number }
   >();
+  let allWordsWhole = true;
   for (const word of longestFirst) {
+    const short = isShortWord(word);
+    let wordHasWhole = false;
     let pos = 0;
     while (pos < len) {
-      const found = lower.indexOf(word, pos);
+      const found = indexOfAllowed(lower, word, pos, short, short);
       if (found === -1) break;
       const lineStart = lower.lastIndexOf("\n", found) + 1;
       const nextNl = lower.indexOf("\n", found + word.length);
       const lineEnd = nextNl === -1 ? len : nextNl;
       pos = nextNl === -1 ? len : nextNl + 1;
-      const boundary = onWordBoundary(lower, found, found + word.length);
+      const hit = findInLine(lower, word, found, lineEnd, true, short, short);
+      if (hit.boundary) wordHasWhole = true;
       const existing = lineHits.get(lineStart);
       if (existing) {
         existing.distinct += 1;
-        existing.boundary ||= boundary;
-        if (found < existing.firstPos) existing.firstPos = found;
+        if (hit.boundary) existing.wholeDistinct += 1;
+        if (hit.pos < existing.firstPos) existing.firstPos = hit.pos;
       } else {
-        lineHits.set(lineStart, { end: lineEnd, distinct: 1, boundary, firstPos: found });
+        lineHits.set(lineStart, {
+          end: lineEnd,
+          distinct: 1,
+          wholeDistinct: hit.boundary ? 1 : 0,
+          firstPos: hit.pos,
+        });
       }
     }
+    if (!wordHasWhole) allWordsWhole = false;
   }
 
   let bestStart = 0;
   let bestEnd = 0;
   let bestPos = 0;
   let bestDistinct = 0;
-  let bestBoundary = false;
+  let bestWholeDistinct = 0;
   for (const [lineStart, info] of lineHits) {
     const better =
-      info.distinct > bestDistinct ||
-      (info.distinct === bestDistinct && info.boundary && !bestBoundary) ||
-      (info.distinct === bestDistinct && info.boundary === bestBoundary && lineStart < bestStart);
+      info.wholeDistinct > bestWholeDistinct ||
+      (info.wholeDistinct === bestWholeDistinct && info.distinct > bestDistinct) ||
+      (info.wholeDistinct === bestWholeDistinct &&
+        info.distinct === bestDistinct &&
+        lineStart < bestStart);
     if (bestDistinct === 0 || better) {
       bestStart = lineStart;
       bestEnd = info.end;
       bestPos = info.firstPos;
       bestDistinct = info.distinct;
-      bestBoundary = info.boundary;
+      bestWholeDistinct = info.wholeDistinct;
     }
   }
 
   return {
     doc,
     matchTier: 2,
-    wholeWord: bestBoundary,
+    wholeWord: allWordsWhole,
     matchingLines: lineHits.size,
     lineStart: bestStart,
     lineEnd: bestEnd,
@@ -334,61 +370,6 @@ function sliceLineNumber(text: string, targetLine: number): string {
   return text.slice(start, end);
 }
 
-/** Maps each code-unit index in `original.toLowerCase()` back to its span in `original`. */
-function buildLowerMap(original: string): { starts: number[]; ends: number[] } {
-  const starts: number[] = [];
-  const ends: number[] = [];
-  for (let i = 0; i < original.length; i += 1) {
-    const step = isHighSurrogate(original.charCodeAt(i)) && i + 1 < original.length ? 2 : 1;
-    const lowered = original.slice(i, i + step).toLowerCase();
-    for (let k = 0; k < lowered.length; k += 1) {
-      starts.push(i);
-      ends.push(i + step);
-    }
-    if (step === 2) i += 1;
-  }
-  return { starts, ends };
-}
-
-function findHighlights(
-  line: string,
-  patterns: string[],
-  anchorPhrase: string | null,
-): { spans: SearchHighlight[]; anchor: SearchHighlight | null } {
-  const lower = line.toLowerCase();
-  const sameLength = lower.length === line.length;
-  const map = sameLength ? null : buildLowerMap(line);
-  const toOriginal = (start: number, end: number): SearchHighlight =>
-    map ? [map.starts[start] ?? 0, map.ends[end - 1] ?? line.length] : [start, end];
-
-  const raw: SearchHighlight[] = [];
-  for (const pattern of patterns) {
-    let pos = lower.indexOf(pattern, 0);
-    while (pos !== -1) {
-      raw.push(toOriginal(pos, pos + pattern.length));
-      pos = lower.indexOf(pattern, pos + pattern.length);
-    }
-  }
-  raw.sort((a, b) => a[0] - b[0] || b[1] - a[1]);
-
-  const spans: SearchHighlight[] = [];
-  for (const span of raw) {
-    const prev = spans.at(-1);
-    if (prev && span[0] <= prev[1]) {
-      prev[1] = Math.max(prev[1], span[1]);
-    } else {
-      spans.push([span[0], span[1]]);
-    }
-  }
-
-  let anchor: SearchHighlight | null = spans[0] ?? null;
-  if (anchorPhrase !== null) {
-    const pos = lower.indexOf(anchorPhrase, 0);
-    if (pos !== -1) anchor = toOriginal(pos, pos + anchorPhrase.length);
-  }
-  return { spans, anchor };
-}
-
 /** Maps an offset in `original.toLowerCase()` back to its original index without allocating an index array. */
 function lowerOffsetToOriginal(original: string, targetLowerOffset: number): number {
   let loweredLen = 0;
@@ -408,8 +389,7 @@ function lowerOffsetToOriginal(original: string, targetLowerOffset: number): num
 
 function buildSnippet(
   rawLine: string,
-  patterns: string[],
-  anchorPhrase: string | null,
+  words: readonly string[],
   anchorLowerOffset: number,
   sameLength: boolean,
 ): { snippet: string; highlights: SearchHighlight[] } {
@@ -433,7 +413,7 @@ function buildSnippet(
   }
 
   const trimmed = clippedLeft && clippedRight ? workLine : workLine.trim();
-  const { spans, anchor } = findHighlights(trimmed, patterns, anchorPhrase);
+  const { spans, anchor } = findHighlightSpans(trimmed, words);
   if (trimmed.length <= SNIPPET_LIMIT) {
     const prefix = clippedLeft ? "…" : "";
     const suffix = clippedRight ? "…" : "";
@@ -481,10 +461,10 @@ function buildSnippet(
 
 function compareCandidates(a: Candidate, b: Candidate): number {
   return (
+    Number(b.wholeWord) - Number(a.wholeWord) ||
     a.matchTier - b.matchTier ||
     a.doc.fileTier - b.doc.fileTier ||
     a.doc.fileSubTier - b.doc.fileSubTier ||
-    Number(b.wholeWord) - Number(a.wholeWord) ||
     b.matchingLines - a.matchingLines ||
     a.doc.nodeName.localeCompare(b.doc.nodeName) ||
     a.doc.path.localeCompare(b.doc.path)
@@ -535,7 +515,8 @@ export class SearchIndex {
 
     for (let i = 0; i < this.docs.length; i += 1) {
       const doc = this.docs[i]!;
-      // Docs are sorted by fileTier; once earlier tiers hold MAX_HITS exact matches, no later tier can enter top MAX_HITS.
+      // Docs are sorted by fileTier; once earlier tiers hold MAX_HITS whole-word exact matches,
+      // no later tier can enter top MAX_HITS.
       if (doc.fileTier > currentTier) {
         if (exactAtPrevTiers >= MAX_HITS) {
           stoppedEarlyAt = i;
@@ -543,10 +524,10 @@ export class SearchIndex {
         }
         currentTier = doc.fileTier;
       }
-      const match = matchDoc(doc, phrase, longestFirst, hasDistinctPhrase);
+      const match = matchDoc(doc, phrase, words, longestFirst, hasDistinctPhrase);
       if (!match) continue;
       candidates.push(match);
-      if (match.matchTier === 0) exactAtPrevTiers += 1;
+      if (match.wholeWord && match.matchTier === 0) exactAtPrevTiers += 1;
     }
 
     candidates.sort(compareCandidates);
@@ -560,7 +541,6 @@ export class SearchIndex {
       }
     }
 
-    const patterns = hasDistinctPhrase ? [phrase, ...uniqueWords] : uniqueWords;
     const hits: SearchHit[] = candidates.slice(0, MAX_HITS).map((candidate) => {
       const { doc } = candidate;
       const line = lineNumberAt(doc.lower, candidate.lineStart);
@@ -574,8 +554,7 @@ export class SearchIndex {
       }
       const { snippet, highlights } = buildSnippet(
         rawLine,
-        patterns,
-        candidate.matchTier === 0 && hasDistinctPhrase ? phrase : null,
+        words,
         candidate.anchorPos - candidate.lineStart,
         doc.sameLength,
       );

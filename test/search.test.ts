@@ -138,6 +138,118 @@ describe("content search ranking", () => {
     expect(exact.hits).toHaveLength(1);
     expect(exact.truncated).toBe(false);
   });
+
+  it("ranks whole-word matches above substring matches even across file tiers", () => {
+    const index = new SearchIndex([
+      makeFile({
+        nodeId: "skill:md-sub",
+        nodeName: "a-md-sub",
+        path: "SKILL.md",
+        kind: "skill",
+        text: "Always work in a clean worktree.\n",
+      }),
+      makeFile({
+        nodeId: "skill:md-only-sub",
+        nodeName: "a-md-only-sub",
+        path: "SKILL.md",
+        kind: "skill",
+        text: "Create a git worktree before editing.\n",
+      }),
+      makeFile({
+        nodeId: "skill:script-whole",
+        nodeName: "z-script-whole",
+        path: "scripts/run.sh",
+        kind: "script",
+        text: "# Do the work here\n",
+      }),
+    ]);
+
+    const result = index.search("work");
+    expect(result.hits.map((hit) => hit.nodeId)).toEqual([
+      "skill:md-sub",
+      "skill:script-whole",
+      "skill:md-only-sub",
+    ]);
+    // On a line with both whole-word and substring occurrences, highlight only the whole word.
+    const mixed = result.hits[0]!;
+    expect(mixed.highlights.map(([s, e]) => mixed.snippet.slice(s, e))).toEqual(["work"]);
+    // On a substring-only hit, still highlight the matched substring so the user sees why it matched.
+    const subOnly = result.hits[2]!;
+    expect(subOnly.highlights.map(([s, e]) => subOnly.snippet.slice(s, e))).toEqual(["work"]);
+  });
+
+  it("omits substring-only matches for short words (3 chars or fewer) and highlights whole words only", () => {
+    const index = new SearchIndex([
+      makeFile({
+        nodeId: "skill:noise",
+        nodeName: "noise",
+        path: "SKILL.md",
+        kind: "skill",
+        text: "Continuing the build guide requires quick checks.\n",
+      }),
+      makeFile({
+        nodeId: "skill:real-ui",
+        nodeName: "real-ui",
+        path: "SKILL.md",
+        kind: "skill",
+        text: "Continuing the ui-ux review.\nPolishing UI details.\n",
+      }),
+      makeFile({
+        nodeId: "skill:multi-noise",
+        nodeName: "multi-noise",
+        path: "SKILL.md",
+        kind: "skill",
+        text: "Continuing design work.\n",
+      }),
+      makeFile({
+        nodeId: "skill:multi-real",
+        nodeName: "multi-real",
+        path: "SKILL.md",
+        kind: "skill",
+        text: "UI design work.\n",
+      }),
+    ]);
+
+    const shortSingle = index.search("ui");
+    expect(shortSingle.hits.map((hit) => hit.nodeId)).toEqual([
+      "skill:real-ui",
+      "skill:multi-real",
+    ]);
+    expect(shortSingle.hits[0]?.moreLines).toBe(1);
+    expect(
+      shortSingle.hits[0]?.highlights.map(([s, e]) => shortSingle.hits[0]?.snippet.slice(s, e)),
+    ).toEqual(["ui"]);
+
+    const shortMulti = index.search("ui design");
+    expect(shortMulti.hits.map((hit) => hit.nodeId)).toEqual(["skill:multi-real"]);
+  });
+
+  it("does not stop early on 20 substring markdown hits when a script has a whole-word match", () => {
+    const files: ScannedFileText[] = [];
+    for (let i = 0; i < 22; i += 1) {
+      files.push(
+        makeFile({
+          nodeId: `skill:sub-${String(i).padStart(2, "0")}`,
+          nodeName: `sub-${String(i).padStart(2, "0")}`,
+          path: "SKILL.md",
+          kind: "skill",
+          text: `Isolated worktree ${i}.\n`,
+        }),
+      );
+    }
+    files.push(
+      makeFile({
+        nodeId: "skill:whole-script",
+        nodeName: "whole-script",
+        path: "scripts/work.ts",
+        kind: "script",
+        text: "// Run work here\n",
+      }),
+    );
+    const result = new SearchIndex(files).search("work");
+    expect(result.hits[0]?.nodeId).toBe("skill:whole-script");
+    expect(result.truncated).toBe(true);
+  });
 });
 
 describe("positions and snippets", () => {
