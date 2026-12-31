@@ -732,7 +732,12 @@ export function App() {
             className="flex min-h-0 flex-1 flex-col overflow-hidden"
           >
             {mobileChatActive ? (
-              <ChatPanel index={index} layout={chatLayout} presentation="mobile-tab" />
+              <ChatPanel
+                index={index}
+                layout={chatLayout}
+                presentation="mobile-tab"
+                sheetExpanded={effectivePanelExpanded}
+              />
             ) : (
               <>
                 {openFinding ? <FindingStepperBar index={index} finding={openFinding} /> : null}

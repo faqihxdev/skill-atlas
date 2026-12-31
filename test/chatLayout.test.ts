@@ -272,6 +272,16 @@ describe("resolveAgentModel", () => {
     });
   });
 
+  it("keeps a pinned Sonnet model explicit so switching to the sonnet alias still works", () => {
+    expect(
+      resolveAgentModel("claude", claudeModels, "claude-sonnet-4-5", "claude-sonnet-4-5"),
+    ).toEqual({
+      options: [{ id: "claude-sonnet-4-5", label: "claude-sonnet-4-5 (default)" }, ...claudeModels],
+      selectedId: "claude-sonnet-4-5",
+      label: "claude-sonnet-4-5",
+    });
+  });
+
   it("preserves an explicit selected option for an unmatched custom model ID", () => {
     expect(
       resolveAgentModel("claude", claudeModels, "claude-custom-1", "claude-sonnet-5-6"),

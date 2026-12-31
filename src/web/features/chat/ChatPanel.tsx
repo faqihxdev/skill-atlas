@@ -50,6 +50,7 @@ import {
 import { AGENT_SHORT_NAME, chatToggleLabel, useChatAgent } from "../../shared/state/chatAgent.ts";
 import { useUi } from "../../shared/state/ui.ts";
 import type { ChatLayout } from "../../shared/utils/chatLayout.ts";
+import { CHAT_SETUP_PROMPT } from "../../shared/utils/chatPrompt.ts";
 import { Button, IconButton } from "../../shared/ui/Button.tsx";
 import { CodeBlock, CodeSpan, fencedCode } from "../../shared/ui/CodeBlock.tsx";
 import { CopyIconButton } from "../../shared/ui/CopyButton.tsx";
@@ -679,11 +680,14 @@ export function ChatPanel({
   index,
   layout: current,
   presentation,
+  sheetExpanded,
 }: {
   index: AtlasIndex;
   layout: ChatLayout;
   /** The one this copy draws. It closes once the layout asks for another. */
   presentation: ChatLayout["presentation"];
+  /** Mobile sheet height state so the composer recalculates its height cap on collapse/expand. */
+  sheetExpanded?: boolean;
 }) {
   const chatOpen = useUi((state) => state.chatOpen);
   const chatMinimized = useUi((state) => state.chatMinimized);
@@ -784,6 +788,10 @@ export function ChatPanel({
 
   useOnChange(layout.mapHeight < 500, () => {
     syncComposerHeight(inputRef.current);
+  });
+
+  useOnChange(sheetExpanded, () => {
+    requestAnimationFrame(() => syncComposerHeight(inputRef.current));
   });
 
   useOnChange(focusNonce, (next) => {
@@ -1094,7 +1102,12 @@ export function ChatPanel({
   ) : null;
 
   const emptyAtlas = index.atlas.nodes.length === 0;
-  const starters = emptyAtlas ? [] : starterPrompts(index, { selectedId, lens, findingFilter });
+  const hasDraft = draft.trim().length > 0;
+  const starters = emptyAtlas
+    ? hasDraft
+      ? []
+      : [CHAT_SETUP_PROMPT]
+    : starterPrompts(index, { selectedId, lens, findingFilter });
 
   const bodyAndComposer = (
     <>
@@ -1113,11 +1126,19 @@ export function ChatPanel({
             <div className="space-y-3 py-1">
               <p className="text-[0.875rem] leading-relaxed text-ink-secondary touch:[@media(max-height:499px)]:sr-only">
                 {emptyAtlas ? (
-                  <>
-                    Send the draft below to inspect your folders and propose a{" "}
-                    <code className="font-mono text-[0.85em]">config.json</code> update. Nothing is
-                    written until you click Apply, and any applied change can be undone.
-                  </>
+                  hasDraft ? (
+                    <>
+                      Send the draft below to inspect your folders and propose a{" "}
+                      <code className="font-mono text-[0.85em]">config.json</code> update. Nothing
+                      is written until you click Apply, and any applied change can be undone.
+                    </>
+                  ) : (
+                    <>
+                      Ask about your folders or run a setup check below to propose a{" "}
+                      <code className="font-mono text-[0.85em]">config.json</code> update. Nothing
+                      is written until you click Apply, and any applied change can be undone.
+                    </>
+                  )
                 ) : (
                   <>
                     Ask about your skills, files, MCP servers or findings.

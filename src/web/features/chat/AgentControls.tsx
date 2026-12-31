@@ -158,6 +158,7 @@ export function AgentPicker({
                     <Menu.RadioItem
                       key={item.id}
                       value={item.id}
+                      title={item.label}
                       className={MENU_ITEM}
                       closeOnClick
                     >

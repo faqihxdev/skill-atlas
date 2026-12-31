@@ -1,4 +1,4 @@
-import type { AgentBackendId } from "../../../shared/atlas.ts";
+import { DEFAULT_CLAUDE_MODEL, type AgentBackendId } from "../../../shared/atlas.ts";
 import type { ConnectableProviderId } from "./desktop.ts";
 
 const WINDOWS = typeof navigator !== "undefined" && /Windows/i.test(navigator.userAgent);
@@ -110,8 +110,8 @@ export interface ResolvedAgentModel {
 }
 
 /**
- * Resolves the active model against the backend's list so Chat's picker and Preferences always
- * agree and never leave every radio unchecked or silently fall back to option 0.
+ * Resolves the active model against the backend's list so model pickers never leave every option
+ * unchecked or silently fall back to the first item.
  */
 export function resolveAgentModel(
   backend: AgentBackendId,
@@ -123,8 +123,9 @@ export function resolveAgentModel(
   if (!current) return { options: models, selectedId: "", label: null };
   const exact = models.find((item) => item.id === current);
   if (exact) return { options: models, selectedId: exact.id, label: exact.label };
-  // The server's built-in Claude default (`claude-sonnet-*`) corresponds to Claude's `sonnet` entry.
-  if (backend === "claude" && current === defaultModel && /^claude-sonnet-/i.test(current)) {
+  // Only the server's built-in Claude default maps to Claude's `sonnet` entry; pinned Sonnet
+  // versions such as `claude-sonnet-4-5` stay explicit so switching to `sonnet` still works.
+  if (backend === "claude" && current === DEFAULT_CLAUDE_MODEL) {
     const sonnet = models.find((item) => item.id === "sonnet");
     if (sonnet) return { options: models, selectedId: sonnet.id, label: sonnet.label };
   }
