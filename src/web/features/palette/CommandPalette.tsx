@@ -1,13 +1,13 @@
 import { Dialog } from "@base-ui/react/dialog";
 import {
   ArrowLeft,
+  Copy,
   Eye,
   FileCode,
   Filter,
   FolderGit2,
   Maximize,
   MessageSquare,
-  MessageSquareText,
   Moon,
   RefreshCw,
   Search,
@@ -47,7 +47,7 @@ import { Kbd } from "../../shared/ui/Tip.tsx";
 import { GLOBAL_WORKSPACE, useWorkspace } from "../../shared/state/workspace.ts";
 import { SETUP_REVIEW_PROMPT } from "../../shared/utils/agents.ts";
 import { countProblems, type AtlasIndex } from "../../shared/utils/atlasIndex.ts";
-import { copyNodeForChat } from "../../shared/utils/clipboard.ts";
+import { copyNodeForChat, copySummaryForChat } from "../../shared/utils/clipboard.ts";
 import { desktop } from "../../shared/utils/desktop.ts";
 import {
   cardSelector,
@@ -56,7 +56,12 @@ import {
   INSPECTOR_TARGETS,
   rememberReturnFocus,
 } from "../../shared/utils/focus.ts";
-import { groupPath, kindLabel, PROVIDER_LABEL } from "../../shared/utils/format.ts";
+import { groupPath, kindLabel, plural, PROVIDER_LABEL } from "../../shared/utils/format.ts";
+import {
+  effectiveFilter,
+  orderedSummaryFindings,
+  summaryFindings,
+} from "../../shared/utils/ledger.ts";
 import { DUR_BASE, DUR_MID, easeOutSoft, motionMs } from "../../shared/utils/motion.ts";
 import { queryTerms } from "../../shared/utils/searchHighlight.ts";
 import { optionDomId, PaletteRow, type Item, type Landing, type Rank } from "./PaletteRow.tsx";
@@ -316,10 +321,31 @@ function buildItems(
     action(
       "copy",
       `Copy ${opened.name} for chat`,
-      { icon: MessageSquareText, keys: "C" },
+      { icon: Copy, keys: "C" },
       () => copyNodeForChat(index, opened),
       { quick: true },
     );
+  } else {
+    const findings = summaryFindings(index.atlas);
+    const filter = effectiveFilter(findings, ui().findingFilter);
+    const shown = orderedSummaryFindings(index.nodes, findings, filter);
+    if (shown.length > 0) {
+      const noun =
+        filter === "error"
+          ? "error"
+          : filter === "warning"
+            ? "warning"
+            : filter === "info"
+              ? "note"
+              : "finding";
+      action(
+        "copy",
+        `Copy ${plural(shown.length, noun)} for chat`,
+        { icon: Copy, keys: "C" },
+        () => copySummaryForChat(index, shown, filter),
+        { quick: true },
+      );
+    }
   }
   if (backLabel !== null) {
     action(

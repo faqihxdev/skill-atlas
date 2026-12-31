@@ -1,20 +1,81 @@
-import { MessageSquareText } from "lucide-react";
+import { Check, Copy } from "lucide-react";
+import type { Finding } from "../../../shared/atlas.ts";
 import { useRescanMutation } from "../../shared/api/queries.ts";
 import { useChatAgent } from "../../shared/state/chatAgent.ts";
 import { useChatStore } from "../../shared/state/chatStore.ts";
 import { useUi, type FindingFilter } from "../../shared/state/ui.ts";
 import { Button } from "../../shared/ui/Button.tsx";
-import { CopyIconButton } from "../../shared/ui/CopyButton.tsx";
+import { useCopy } from "../../shared/ui/CopyButton.tsx";
 import { SeverityMark } from "../../shared/ui/Marks.tsx";
 import { PathText } from "../../shared/ui/PathText.tsx";
+import { Tip } from "../../shared/ui/Tip.tsx";
 import { countBySeverity, type AtlasIndex } from "../../shared/utils/atlasIndex.ts";
-import { CHAT_SETUP_PROMPT, findingsPrompt } from "../../shared/utils/chatPrompt.ts";
+import { CHAT_SETUP_PROMPT } from "../../shared/utils/chatPrompt.ts";
+import { copySummaryForChat } from "../../shared/utils/clipboard.ts";
 import { firstSkillsFolder, plural, PROVIDER_LABEL } from "../../shared/utils/format.ts";
-import { effectiveFilter, orderedSummaryFindings, SEVERITIES } from "../../shared/utils/ledger.ts";
+import {
+  effectiveFilter,
+  orderedSummaryFindings,
+  SEVERITIES,
+  summaryFindings,
+} from "../../shared/utils/ledger.ts";
 import { looseWhenTall } from "../../shared/utils/sticky.ts";
 import { SetupLedger } from "./SetupLedger.tsx";
 
 const FILTER_LABEL = { error: "Errors", warning: "Warnings", info: "Notes" } as const;
+const FILTER_NOUN: Record<FindingFilter, string> = {
+  all: "finding",
+  error: "error",
+  warning: "warning",
+  info: "note",
+};
+
+function SummaryCopyButton({
+  index,
+  shown,
+  filter,
+}: {
+  index: AtlasIndex;
+  shown: readonly Finding[];
+  filter: FindingFilter;
+}) {
+  const scope = plural(shown.length, FILTER_NOUN[filter]);
+  const { copied, copy } = useCopy(
+    () => "",
+    (onCopied) => copySummaryForChat(index, shown, filter, onCopied),
+  );
+  return (
+    <Tip label={copied ? `Copied ${scope}` : `Copy ${scope} for chat`} keys="C" side="bottom">
+      <button
+        type="button"
+        data-copy-summary
+        aria-label={`Copy ${scope} for chat`}
+        className="pressable ml-auto inline-flex min-h-[min(1.75rem,40px)] shrink-0 items-center justify-center gap-1.5 rounded-md border border-control-edge bg-canvas px-2 text-[0.78125rem] font-medium whitespace-nowrap text-ink-secondary hover:border-ink-primary hover:bg-surface-elevated hover:text-ink-primary touch:min-h-[44px] touch:px-2.5"
+        onClick={copy}
+      >
+        {copied ? (
+          <Check key="done" size={13} className="pop shrink-0" aria-hidden />
+        ) : (
+          <Copy key="idle" size={13} className="shrink-0" aria-hidden />
+        )}
+        <span className="inline-grid place-items-center">
+          <span
+            className={`cap-box col-start-1 row-start-1 tabular-nums transition-opacity duration-(--dur-base) ${copied ? "opacity-0" : "opacity-100"}`}
+            aria-hidden={copied}
+          >
+            Copy {shown.length}
+          </span>
+          <span
+            className={`cap-box col-start-1 row-start-1 transition-opacity duration-(--dur-base) ${copied ? "opacity-100" : "opacity-0"}`}
+            aria-hidden={!copied}
+          >
+            Copied
+          </span>
+        </span>
+      </button>
+    </Tip>
+  );
+}
 
 function shortenHome(raw: string, home: string): string {
   const normRaw = raw.replaceAll("\\", "/");
@@ -130,11 +191,13 @@ export function OverviewPanel({ index }: { index: AtlasIndex }) {
   const filter = useUi((state) => state.findingFilter);
   const setFilter = useUi((state) => state.setFindingFilter);
 
-  const { nodes, findings } = index.atlas;
+  const { nodes } = index.atlas;
+  const findings = summaryFindings(index.atlas);
   const counts = countBySeverity(findings.filter((finding) => !finding.dismissed));
   const levels = SEVERITIES.filter((severity) => counts[severity] > 0);
   const activeFilter = effectiveFilter(findings, filter);
   const shown = orderedSummaryFindings(index.nodes, findings, filter);
+  const copyScopeKey = `${activeFilter}:${shown.length}`;
   const filters: { id: FindingFilter; label: string; count: number }[] = [
     { id: "all", label: "All", count: counts.error + counts.warning + counts.info },
     ...levels.map((id) => ({ id, label: FILTER_LABEL[id], count: counts[id] })),
@@ -167,7 +230,7 @@ export function OverviewPanel({ index }: { index: AtlasIndex }) {
           ref={looseWhenTall}
           className="sticky top-0 z-[15] border-b border-hairline bg-canvas data-[loose]:static"
         >
-          <div className="flex items-center gap-0.5 pt-2.5 pr-2.5 pl-[18px] max-md:contents">
+          <div className="flex items-center pt-3 pr-[18px] pl-[18px] max-md:contents">
             <h2
               id="findings-title"
               tabIndex={-1}
@@ -175,44 +238,55 @@ export function OverviewPanel({ index }: { index: AtlasIndex }) {
             >
               Your setup
             </h2>
-            {shown.length > 0 ? (
-              <CopyIconButton
-                label="Copy for chat"
-                doneLabel="Copied for chat"
-                icon={<MessageSquareText size={16} aria-hidden />}
-                className="max-md:hidden"
-                getText={() => findingsPrompt(index, shown)}
-              />
-            ) : null}
           </div>
           {levels.length >= 2 ? (
-            <div
-              className="flex flex-wrap gap-1 px-2.5 pt-1.5 pb-2.5"
-              role="group"
-              aria-label="Show findings of"
-            >
-              {filters.map((item) => (
-                <button
-                  key={item.id}
-                  type="button"
-                  aria-pressed={activeFilter === item.id}
-                  className="pressable inline-flex min-h-[min(1.75rem,40px)] items-center gap-1.5 rounded-md border border-transparent px-2 text-[0.8125rem] text-ink-muted hover:text-ink-primary touch:min-h-[44px] aria-pressed:border-control-edge aria-pressed:bg-surface-elevated aria-pressed:font-medium aria-pressed:text-ink-primary"
-                  onClick={() => setFilter(item.id)}
-                >
-                  {item.id === "all" ? null : <SeverityMark severity={item.id} silent />}
-                  <span className="cap-box">
-                    {item.label} <span className="tabular-nums">{item.count}</span>
-                  </span>
-                </button>
-              ))}
+            <div className="flex items-start gap-2 px-2.5 pt-2 pb-2.5">
+              <div
+                className="flex min-w-0 flex-1 flex-wrap gap-1"
+                role="group"
+                aria-label="Show findings of"
+              >
+                {filters.map((item) => (
+                  <button
+                    key={item.id}
+                    type="button"
+                    aria-pressed={activeFilter === item.id}
+                    className="pressable inline-flex min-h-[min(1.75rem,40px)] items-center gap-1.5 rounded-md border border-transparent px-2 text-[0.8125rem] text-ink-muted hover:text-ink-primary touch:min-h-[44px] aria-pressed:border-control-edge aria-pressed:bg-surface-elevated aria-pressed:font-medium aria-pressed:text-ink-primary"
+                    onClick={() => setFilter(item.id)}
+                  >
+                    {item.id === "all" ? null : <SeverityMark severity={item.id} silent />}
+                    <span className="cap-box">
+                      {item.label} <span className="tabular-nums">{item.count}</span>
+                    </span>
+                  </button>
+                ))}
+              </div>
+              {shown.length > 0 ? (
+                <SummaryCopyButton
+                  key={copyScopeKey}
+                  index={index}
+                  shown={shown}
+                  filter={activeFilter}
+                />
+              ) : null}
             </div>
           ) : (
-            <p
-              role="status"
-              className="px-[18px] pb-3 text-[0.84375rem] leading-snug text-ink-muted max-md:pt-3"
-            >
-              {healthLine(index, counts)}
-            </p>
+            <div className="flex items-center gap-2 pt-1 pr-2.5 pb-3 pl-[18px] max-md:pt-2.5">
+              <p
+                role="status"
+                className="min-w-0 flex-1 text-[0.84375rem] leading-snug text-ink-muted"
+              >
+                {healthLine(index, counts)}
+              </p>
+              {shown.length > 0 ? (
+                <SummaryCopyButton
+                  key={copyScopeKey}
+                  index={index}
+                  shown={shown}
+                  filter={activeFilter}
+                />
+              ) : null}
+            </div>
           )}
         </div>
         <SetupLedger index={index} />

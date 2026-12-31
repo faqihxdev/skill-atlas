@@ -43,6 +43,16 @@ export function laneStop(lane: KindHue): string {
   return `lane:${lane}`;
 }
 
+/**
+ * Summary findings with duplicate broken-config notes removed while the dedicated banner is up.
+ */
+export function summaryFindings(
+  atlas: Pick<Atlas, "findings" | "configError">,
+): readonly Finding[] {
+  if (!atlas.configError) return atlas.findings;
+  return atlas.findings.filter((finding) => finding.rule !== "setup-config-invalid");
+}
+
 /** The severity filter in effect: it applies only while two or more severities are open. */
 export function effectiveFilter(
   findings: readonly Finding[],
@@ -171,6 +181,17 @@ const TARGET_RULES: ReadonlySet<string> = new Set([
 /** The path or name a finding is about, where it says more on one line than the detail does. */
 export function findingTarget(finding: Finding): string | null {
   if (finding.rule === "unreferenced-file") return finding.file;
+  if (
+    finding.rule === "provider-wiring" ||
+    finding.rule.endsWith("-dangling-link") ||
+    finding.rule.endsWith("-only-skill")
+  ) {
+    return (
+      /^([~/].+?)(?=\s+(?:has no counterpart|is a link whose|is missing|is not a link|does not|could not be read)\b)/.exec(
+        finding.detail,
+      )?.[1] ?? null
+    );
+  }
   if (!TARGET_RULES.has(finding.rule)) return null;
   // From the first mark to the last: the path itself can hold a backtick.
   return /`(.+)`/.exec(finding.detail)?.[1] ?? null;

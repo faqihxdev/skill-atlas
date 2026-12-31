@@ -1,12 +1,4 @@
-import {
-  Bot,
-  Check,
-  ChevronDown,
-  MessageSquareText,
-  RotateCcw,
-  Wrench,
-  type LucideIcon,
-} from "lucide-react";
+import { Bot, Check, ChevronDown, Copy, RotateCcw, Wrench, type LucideIcon } from "lucide-react";
 import { useRef, type MouseEvent, type ReactNode } from "react";
 import type { AtlasNode, Finding } from "../../../shared/atlas.ts";
 import { setFindingDismissed } from "../../shared/api/queries.ts";
@@ -39,6 +31,7 @@ import {
   laneStop,
   SEVERITIES,
   sharedNameFolders,
+  summaryFindings,
   type LedgerItem,
   type LedgerLane,
 } from "../../shared/utils/ledger.ts";
@@ -141,7 +134,7 @@ function LedgerRow({
           title={[finding.title, detail, location].filter(Boolean).join("\n")}
         >
           <span
-            className={`block truncate ${TITLE_LINE} ${finding.dismissed ? "text-ink-secondary" : "text-ink-primary"}`}
+            className={`line-clamp-2 ${TITLE_LINE} ${finding.dismissed ? "text-ink-secondary" : "text-ink-primary"}`}
           >
             {finding.title}
           </span>
@@ -196,14 +189,14 @@ function ItemGroup({
   const select = useUi((state) => state.select);
   const name = folder === undefined ? node.name : `${node.name} (${folder})`;
   return (
-    <li data-flip={`n:${node.id}`} className="group/item mt-1.5 first:mt-0">
-      <div className="flex items-center pr-0.5">
+    <li data-flip={`n:${node.id}`} className="mt-1.5 first:mt-0">
+      <div className="group/item-head flex items-center gap-0.5 pr-0.5">
         <button
           type="button"
           data-ledger-item={node.id}
           title={name}
           aria-label={name}
-          className="pressable flex min-h-[28px] min-w-0 flex-1 items-center gap-2 rounded-md pl-2.5 text-left font-display text-[0.78125rem] font-medium text-ink-secondary hover:text-ink-primary focus-visible:text-ink-primary focus-visible:outline-offset-[-2px] touch:min-h-[44px]"
+          className="pressable flex min-h-[28px] min-w-0 max-w-full items-center gap-2 rounded-md pr-1.5 pl-2.5 text-left font-display text-[0.78125rem] font-medium text-ink-secondary hover:text-ink-primary focus-visible:text-ink-primary focus-visible:outline-offset-[-2px] touch:min-h-[44px]"
           {...previewHandlers([node.id], "inspector")}
           onClick={() => {
             keepLanes();
@@ -221,10 +214,12 @@ function ItemGroup({
         </button>
         {open.length > 0 ? (
           <CopyIconButton
-            label={`Copy ${name} for chat`}
+            key={`${node.id}:${open.length}`}
+            label={`Copy ${name} for chat (${plural(open.length, "finding")})`}
+            doneLabel="Copied"
             side="top"
-            icon={<MessageSquareText size={14} aria-hidden />}
-            className={`${ON_HOVER} group-hover/item:opacity-100`}
+            icon={<Copy size={13} aria-hidden />}
+            className="opacity-0 focus-visible:opacity-100 group-focus-within/item-head:opacity-100 group-hover/item-head:opacity-100 touch:hidden"
             getText={() => findingsPrompt(index, open)}
           />
         ) : null}
@@ -433,7 +428,7 @@ export function SetupLedger({ index }: { index: AtlasIndex }) {
   const chosen = useUi((state) => state.ledgerLanes);
   const setLedgerLanes = useUi((state) => state.setLedgerLanes);
 
-  const { findings } = index.atlas;
+  const findings = summaryFindings(index.atlas);
   const dismissedCount = findings.filter((finding) => finding.dismissed).length;
   const lanes = buildLedger(index.nodes, findings, filter, showDismissed);
   const atFirst = lanesOpenAtFirst(lanes, findings.length - dismissedCount);
