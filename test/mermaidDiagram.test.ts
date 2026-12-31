@@ -3,10 +3,15 @@ import path from "node:path";
 import type { InternalHelpers, LayoutData, LayoutLoaderDefinition, MermaidConfig } from "mermaid";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { branchOf, diagramRoles, spreadPorts } from "../src/web/shared/ui/mermaidOrganic.ts";
-import { dockEdgePoints, faceNormal } from "../src/web/shared/utils/organicLayout.ts";
+import {
+  dockEdgePoints,
+  faceNormal,
+  placeEdgeLabels,
+} from "../src/web/shared/utils/organicLayout.ts";
 import {
   addEdgeFlowStreaks,
   clearClusterTitles,
+  clearFlowLabels,
   FLOWCHART_CSS,
   openArrowheads,
   stripSvgKeyframes,
@@ -753,5 +758,59 @@ describe("renderMermaid initialize and single-parse behavior", () => {
     expect(appliedRoles.get("B")).toBe("decision");
     expect(appliedRoles.get("C")).toBe("terminal");
     expect(appliedBranches.get("e1")).toBe("yes");
+  });
+});
+
+describe("clearFlowLabels (Dagre label clearance)", () => {
+  it("slides a crowded Dagre edge label away from an arrowhead and box while keeping self-loops fixed", () => {
+    const svg =
+      '<svg id="m1" viewBox="0 0 300 220"><g class="root">' +
+      '<g class="nodes">' +
+      '<g class="node" id="m1-flowchart-A-0" transform="translate(100, 25)"><rect x="-40" y="-15" width="80" height="30"></rect></g>' +
+      '<g class="node" id="m1-flowchart-B-1" transform="translate(100, 175)"><rect x="-40" y="-15" width="80" height="30"></rect></g>' +
+      "</g>" +
+      '<g class="edgePaths">' +
+      '<path id="m1-L_A_B_0" class="flowchart-link" d="M100,40L100,160" marker-end="url(#m1_pointEnd)"></path>' +
+      '<path id="m1-L_B_B_0" class="flowchart-link" d="M140,170C180,150,180,200,140,180" marker-end="url(#m1_pointEnd)"></path>' +
+      "</g>" +
+      '<g class="edgeLabels">' +
+      '<g class="edgeLabel" transform="translate(210, 175)"><g class="label" data-id="L_B_B_0" transform="translate(-14, -7)"><foreignObject width="28" height="14"><div class="labelBkg">loop</div></foreignObject></g></g>' +
+      '<g class="edgeLabel" transform="translate(100, 148)"><g class="label" data-id="L_A_B_0" transform="translate(-20, -8)"><foreignObject width="40" height="16"><div class="labelBkg">retry</div></foreignObject></g></g>' +
+      "</g></g></svg>";
+
+    const out = clearFlowLabels(svg, placeEdgeLabels);
+    const matches = [
+      ...out.matchAll(
+        /<g class="edgeLabel" transform="translate\(([-\d.]+),\s*([-\d.]+)\)"><g class="label" data-id="([^"]+)"/g,
+      ),
+    ];
+    const byId = new Map(matches.map((m) => [m[3], { x: Number(m[1]), y: Number(m[2]) }]));
+    const main = byId.get("L_A_B_0");
+    const loop = byId.get("L_B_B_0");
+    expect(main).toBeDefined();
+    expect(loop).toEqual({ x: 210, y: 175 });
+    expect(main!.y).toBeLessThanOrEqual(140);
+    expect(main!.y).toBeGreaterThanOrEqual(52);
+  });
+
+  it("expands viewBox when a moved Dagre label reaches past the SVG edge", () => {
+    const svg =
+      '<svg id="m2" viewBox="0 0 120 160"><g class="root">' +
+      '<g class="nodes">' +
+      '<g class="node" id="m2-flowchart-A-0" transform="translate(100, 20)"><rect x="-15" y="-12" width="30" height="24"></rect></g>' +
+      '<g class="node" id="m2-flowchart-B-1" transform="translate(100, 140)"><rect x="-15" y="-12" width="30" height="24"></rect></g>' +
+      "</g>" +
+      '<g class="edgePaths">' +
+      '<path id="m2-L_A_B_0" class="flowchart-link" d="M100,32L100,128" marker-end="url(#m2_pointEnd)"></path>' +
+      "</g>" +
+      '<g class="edgeLabels">' +
+      '<g class="edgeLabel" transform="translate(100, 118)"><g class="label" data-id="L_A_B_0" transform="translate(-40, -8)"><foreignObject width="80" height="16"><div class="labelBkg">long label</div></foreignObject></g></g>' +
+      "</g></g></svg>";
+
+    const out = clearFlowLabels(svg, placeEdgeLabels);
+    const vb = /viewBox="([-\d.]+)\s+([-\d.]+)\s+([-\d.]+)\s+([-\d.]+)"/.exec(out);
+    expect(vb).not.toBeNull();
+    const right = Number(vb![1]) + Number(vb![3]);
+    expect(right).toBeGreaterThanOrEqual(144);
   });
 });

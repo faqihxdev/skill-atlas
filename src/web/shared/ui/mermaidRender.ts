@@ -1,6 +1,6 @@
 import type { MermaidConfig } from "mermaid";
 import { reportError } from "../api/report.ts";
-import type { Point } from "../utils/organicLayout.ts";
+import type { DrawnLine, PlacedBox, Point } from "../utils/organicLayout.ts";
 import { flattenPath } from "../utils/svgPath.ts";
 import { loadMermaidModules, ORGANIC_LAYOUT } from "./mermaidPreload.ts";
 
@@ -229,6 +229,10 @@ function spansInBand(points: readonly Point[], top: number, bottom: number): [nu
 }
 
 const ROOT_OPEN = /<g\b[^>]*\bclass="[^"]*\broot\b[^"]*"[^>]*>/g;
+const NODE_OPEN = /<g\b[^>]*\bclass="[^"]*\bnode\b[^"]*"[^>]*>/g;
+const LABEL_GROUP_OPEN = /<g\b[^>]*\bclass="[^"]*\blabel\b[^"]*"[^>]*>/g;
+const EDGE_LABEL_OPEN = /<g\b[^>]*\bclass="edgeLabel"[^>]*>/g;
+const TRANSLATE = /\btransform="translate\(\s*([-\d.e]+)\s*[,\s]\s*([-\d.e]+)\s*\)"/;
 const G_TAG = /<\/?g\b[^>]*>/g;
 
 /** Finds the index right after the matching `</g>` for a `<g...>` tag opening at `openEnd`. */
@@ -245,6 +249,421 @@ function findGroupEnd(source: string, openEnd: number): number {
     }
   }
   return -1;
+}
+
+/** Runs `fn` on each `<g class="root">` in its own local coordinates, inner roots first. */
+function mapRoots(svg: string, fn: (fragment: string) => string): string {
+  ROOT_OPEN.lastIndex = 0;
+  if (!ROOT_OPEN.exec(svg)) return fn(svg);
+
+  const processScope = (scope: string): string => {
+    const nested: string[] = [];
+    let masked = "";
+    let cursor = 0;
+    let searchFrom = 0;
+    while (searchFrom < scope.length) {
+      ROOT_OPEN.lastIndex = searchFrom;
+      const match = ROOT_OPEN.exec(scope);
+      if (!match) break;
+      const openEnd = match.index + match[0].length;
+      const closeEnd = findGroupEnd(scope, openEnd);
+      if (closeEnd === -1) break;
+      const inner = scope.slice(openEnd, closeEnd - 4);
+      const processedInner = processScope(inner);
+      const token = `\0ROOT_${nested.length}\0`;
+      nested.push(`${match[0]}${processedInner}</g>`);
+      masked += scope.slice(cursor, match.index) + token;
+      cursor = closeEnd;
+      searchFrom = closeEnd;
+    }
+    masked += scope.slice(cursor);
+    const transformed = fn(masked);
+    return transformed.replace(/\0ROOT_(\d+)\0/g, (_m, idx: string) => nested[Number(idx)] ?? "");
+  };
+
+  return processScope(svg);
+}
+
+function readTranslate(attrs: string): Point {
+  const match = TRANSLATE.exec(attrs);
+  if (!match) return { x: 0, y: 0 };
+  return { x: Number(match[1]), y: Number(match[2]) };
+}
+
+function stripLabelGroups(source: string): string {
+  let out = "";
+  let cursor = 0;
+  let searchFrom = 0;
+  while (searchFrom < source.length) {
+    LABEL_GROUP_OPEN.lastIndex = searchFrom;
+    const match = LABEL_GROUP_OPEN.exec(source);
+    if (!match) break;
+    const openEnd = match.index + match[0].length;
+    const closeEnd = findGroupEnd(source, openEnd);
+    if (closeEnd === -1) break;
+    out += source.slice(cursor, match.index);
+    cursor = closeEnd;
+    searchFrom = closeEnd;
+  }
+  return out + source.slice(cursor);
+}
+
+function extendBounds(box: Box | null, x: number, y: number): Box {
+  if (!box) return { left: x, top: y, right: x, bottom: y };
+  return {
+    left: Math.min(box.left, x),
+    top: Math.min(box.top, y),
+    right: Math.max(box.right, x),
+    bottom: Math.max(box.bottom, y),
+  };
+}
+
+function mergeBounds(a: Box | null, b: Box | null): Box | null {
+  if (!a) return b;
+  if (!b) return a;
+  return {
+    left: Math.min(a.left, b.left),
+    top: Math.min(a.top, b.top),
+    right: Math.max(a.right, b.right),
+    bottom: Math.max(a.bottom, b.bottom),
+  };
+}
+
+function shapeBounds(inner: string): Box | null {
+  const shapesOnly = stripLabelGroups(inner);
+  let bounds: Box | null = null;
+  for (const match of shapesOnly.matchAll(/<rect\b([^>]*)>/g)) {
+    const attrs = match[1] ?? "";
+    const rx = attr(attrs, "x");
+    const ry = attr(attrs, "y");
+    const rw = attr(attrs, "width");
+    const rh = attr(attrs, "height");
+    if (rx === null || ry === null || rw === null || rh === null || rw <= 0 || rh <= 0) continue;
+    const offset = readTranslate(attrs);
+    bounds = mergeBounds(bounds, {
+      left: rx + offset.x,
+      top: ry + offset.y,
+      right: rx + rw + offset.x,
+      bottom: ry + rh + offset.y,
+    });
+  }
+  for (const match of shapesOnly.matchAll(/<circle\b([^>]*)>/g)) {
+    const attrs = match[1] ?? "";
+    const r = attr(attrs, "r");
+    if (r === null || r <= 0) continue;
+    const cx = attr(attrs, "cx") ?? 0;
+    const cy = attr(attrs, "cy") ?? 0;
+    const offset = readTranslate(attrs);
+    bounds = mergeBounds(bounds, {
+      left: cx - r + offset.x,
+      top: cy - r + offset.y,
+      right: cx + r + offset.x,
+      bottom: cy + r + offset.y,
+    });
+  }
+  for (const match of shapesOnly.matchAll(/<ellipse\b([^>]*)>/g)) {
+    const attrs = match[1] ?? "";
+    const rx = attr(attrs, "rx");
+    const ry = attr(attrs, "ry");
+    if (rx === null || ry === null || rx <= 0 || ry <= 0) continue;
+    const cx = attr(attrs, "cx") ?? 0;
+    const cy = attr(attrs, "cy") ?? 0;
+    const offset = readTranslate(attrs);
+    bounds = mergeBounds(bounds, {
+      left: cx - rx + offset.x,
+      top: cy - ry + offset.y,
+      right: cx + rx + offset.x,
+      bottom: cy + ry + offset.y,
+    });
+  }
+  for (const match of shapesOnly.matchAll(/<polygon\b([^>]*)>/g)) {
+    const attrs = match[1] ?? "";
+    const raw = /\bpoints="([^"]*)"/.exec(attrs)?.[1];
+    if (!raw) continue;
+    const nums = raw.match(/[-\d.e]+/g)?.map(Number) ?? [];
+    const offset = readTranslate(attrs);
+    for (let i = 0; i + 1 < nums.length; i += 2) {
+      const px = nums[i];
+      const py = nums[i + 1];
+      if (px === undefined || py === undefined || !Number.isFinite(px) || !Number.isFinite(py)) {
+        continue;
+      }
+      bounds = extendBounds(bounds, px + offset.x, py + offset.y);
+    }
+  }
+  for (const match of shapesOnly.matchAll(PATH_TAG)) {
+    const attrs = match[1] ?? "";
+    const d = /\bd="([^"]*)"/.exec(attrs)?.[1] ?? "";
+    if (d === "") continue;
+    const offset = readTranslate(attrs);
+    for (const pt of flattenPath(d)) {
+      bounds = extendBounds(bounds, pt.x + offset.x, pt.y + offset.y);
+    }
+  }
+  if (bounds) return bounds;
+
+  // Fallback for unfamiliar node shapes: bound from the node's own label foreignObject plus padding.
+  const fo =
+    /<g\b[^>]*\bclass="[^"]*\blabel\b[^"]*"([^>]*)>[\s\S]*?<foreignObject\b[^>]*\bwidth="([\d.]+)"[^>]*\bheight="([\d.]+)"/.exec(
+      inner,
+    );
+  if (!fo) return null;
+  const offset = readTranslate(fo[1] ?? "");
+  const w = Number(fo[2]);
+  const h = Number(fo[3]);
+  if (w <= 0 || h <= 0) return null;
+  return {
+    left: offset.x - 6,
+    top: offset.y - 6,
+    right: offset.x + w + 6,
+    bottom: offset.y + h + 6,
+  };
+}
+
+function pointNearBox(pt: Point, box: PlacedBox, margin: number): boolean {
+  return (
+    Math.abs(pt.x - box.x) <= box.width / 2 + margin &&
+    Math.abs(pt.y - box.y) <= box.height / 2 + margin
+  );
+}
+
+function roundCoord(value: number): number {
+  return Math.round(value * 1000) / 1000;
+}
+
+export type EdgeLabelPlacer = (
+  boxes: readonly PlacedBox[],
+  lines: readonly DrawnLine[],
+) => Map<string, Point>;
+
+interface FlowLabelSpan {
+  index: number;
+  start: number;
+  end: number;
+  tag: string;
+  key: string;
+  cx: number;
+  cy: number;
+  origX: number;
+  origY: number;
+  width: number;
+  height: number;
+}
+
+/**
+ * Repositions Dagre flowchart edge labels along their final drawn curves using the same clearance
+ * rules Organic uses (at least 3 px from boxes, arrowheads, cluster titles, and sibling labels)
+ * while leaving Dagre's ranked boxes and curves untouched.
+ */
+export function clearFlowLabels(svg: string, placer: EdgeLabelPlacer): string {
+  const svgId = /<svg\b[^>]*\bid="([^"]+)"/.exec(svg)?.[1] ?? null;
+  const rootTags = [...svg.matchAll(ROOT_OPEN)];
+  const canAdjustViewBox =
+    rootTags.length <= 1 && !rootTags.some((tag) => /\btransform=/.test(tag[0]));
+  let movedBounds: Box | null = null;
+
+  const updated = mapRoots(svg, (fragment) => {
+    const boxes: PlacedBox[] = [];
+    const leafBoxes: PlacedBox[] = [];
+    let nodeCursor = 0;
+    while (nodeCursor < fragment.length) {
+      NODE_OPEN.lastIndex = nodeCursor;
+      const match = NODE_OPEN.exec(fragment);
+      if (!match) break;
+      const openEnd = match.index + match[0].length;
+      const closeEnd = findGroupEnd(fragment, openEnd);
+      if (closeEnd === -1) break;
+      const openTag = match[0];
+      const inner = fragment.slice(openEnd, closeEnd - 4);
+      const local = shapeBounds(inner);
+      if (local && local.right > local.left && local.bottom > local.top) {
+        const origin = readTranslate(openTag);
+        const id = /\bid="([^"]+)"/.exec(openTag)?.[1] ?? `node-${leafBoxes.length}`;
+        const box: PlacedBox = {
+          id,
+          x: origin.x + (local.left + local.right) / 2,
+          y: origin.y + (local.top + local.bottom) / 2,
+          width: local.right - local.left,
+          height: local.bottom - local.top,
+          shape: "box",
+          isGroup: false,
+          parentId: null,
+        };
+        boxes.push(box);
+        leafBoxes.push(box);
+      }
+      nodeCursor = closeEnd;
+    }
+
+    let clusterIndex = 0;
+    for (const match of fragment.matchAll(CLUSTER)) {
+      const rectAttrs = match[2] ?? "";
+      const rx = attr(rectAttrs, "x");
+      const ry = attr(rectAttrs, "y");
+      const rw = attr(rectAttrs, "width");
+      const rh = attr(rectAttrs, "height");
+      const tw = Number(match[6]);
+      const th = Number(match[7]);
+      if (rx === null || ry === null || rw === null || rh === null || rw <= 0 || rh <= 0) continue;
+      boxes.push({
+        id: `cluster-${clusterIndex}`,
+        x: rx + rw / 2,
+        y: ry + rh / 2,
+        width: rw,
+        height: rh,
+        shape: "box",
+        isGroup: true,
+        parentId: null,
+        ...(tw > 0 && th > 0 ? { title: { width: tw, height: th } } : {}),
+      });
+      clusterIndex += 1;
+    }
+
+    interface ParsedPath {
+      key: string;
+      id: string;
+      points: Point[];
+      startArrow: boolean;
+      endArrow: boolean;
+    }
+    const paths: ParsedPath[] = [];
+    const pathByDataId = new Map<string, ParsedPath>();
+    for (const group of fragment.matchAll(EDGE_PATHS_GROUP)) {
+      for (const match of (group[1] ?? "").matchAll(PATH_TAG)) {
+        const attrs = match[1] ?? "";
+        const d = /\bd="([^"]*)"/.exec(attrs)?.[1] ?? "";
+        if (d === "") continue;
+        const points = flattenPath(d);
+        if (points.length < 2) continue;
+        const id = /\bid="([^"]*)"/.exec(attrs)?.[1] ?? `edge-${paths.length}`;
+        const parsed: ParsedPath = {
+          key: `e:${paths.length}`,
+          id,
+          points,
+          startArrow: /\bmarker-start="url\(/.test(attrs),
+          endArrow: /\bmarker-end="url\(/.test(attrs),
+        };
+        paths.push(parsed);
+        pathByDataId.set(id, parsed);
+        if (svgId && id.startsWith(`${svgId}-`)) {
+          pathByDataId.set(id.slice(svgId.length + 1), parsed);
+        }
+      }
+    }
+    if (paths.length === 0) return fragment;
+
+    const spans: FlowLabelSpan[] = [];
+    const labelByPath = new Map<string, FlowLabelSpan>();
+    let labelCursor = 0;
+    let labelIndex = 0;
+    while (labelCursor < fragment.length) {
+      EDGE_LABEL_OPEN.lastIndex = labelCursor;
+      const match = EDGE_LABEL_OPEN.exec(fragment);
+      if (!match) break;
+      const openEnd = match.index + match[0].length;
+      const closeEnd = findGroupEnd(fragment, openEnd);
+      if (closeEnd === -1) break;
+      const openTag = match[0];
+      const inner = fragment.slice(openEnd, closeEnd - 4);
+      const labelMatch = /<g\b[^>]*\bclass="label"([^>]*)>\s*<foreignObject\b([^>]*)>/.exec(inner);
+      if (labelMatch) {
+        const labelAttrs = labelMatch[1] ?? "";
+        const foAttrs = labelMatch[2] ?? "";
+        const width = attr(foAttrs, "width") ?? 0;
+        const height = attr(foAttrs, "height") ?? 0;
+        if (width > 0 && height > 0) {
+          const dataId = /\bdata-id="([^"]+)"/.exec(labelAttrs)?.[1] ?? null;
+          const matchedPath = (dataId ? pathByDataId.get(dataId) : undefined) ?? paths[labelIndex];
+          if (matchedPath && !labelByPath.has(matchedPath.key)) {
+            const outer = readTranslate(openTag);
+            const innerOffset = readTranslate(labelAttrs);
+            const span: FlowLabelSpan = {
+              index: labelIndex,
+              start: match.index,
+              end: openEnd,
+              tag: openTag,
+              key: matchedPath.key,
+              cx: outer.x,
+              cy: outer.y,
+              origX: outer.x + innerOffset.x + width / 2,
+              origY: outer.y + innerOffset.y + height / 2,
+              width,
+              height,
+            };
+            spans.push(span);
+            labelByPath.set(matchedPath.key, span);
+          }
+        }
+      }
+      labelIndex += 1;
+      labelCursor = closeEnd;
+    }
+    if (spans.length === 0) return fragment;
+
+    const lines: DrawnLine[] = paths.map((entry) => {
+      const span = labelByPath.get(entry.key);
+      const startPt = entry.points[0];
+      const endPt = entry.points.at(-1);
+      const isSelfLoop =
+        startPt !== undefined &&
+        endPt !== undefined &&
+        leafBoxes.some((box) => pointNearBox(startPt, box, 10) && pointNearBox(endPt, box, 10));
+      return {
+        id: entry.key,
+        points: entry.points,
+        startArrow: entry.startArrow,
+        endArrow: entry.endArrow,
+        labelWidth: span?.width,
+        labelHeight: span?.height,
+        fixed: span && isSelfLoop ? { x: span.origX, y: span.origY } : undefined,
+      };
+    });
+
+    const spots = placer(boxes, lines);
+    if (spots.size === 0) return fragment;
+
+    let out = "";
+    let last = 0;
+    for (const span of spans) {
+      const spot = spots.get(span.key);
+      if (!spot) continue;
+      const dx = spot.x - span.origX;
+      const dy = spot.y - span.origY;
+      if (Math.abs(dx) < 0.05 && Math.abs(dy) < 0.05) continue;
+      const nextCx = roundCoord(span.cx + dx);
+      const nextCy = roundCoord(span.cy + dy);
+      const nextTag = TRANSLATE.test(span.tag)
+        ? span.tag.replace(TRANSLATE, `transform="translate(${nextCx}, ${nextCy})"`)
+        : `${span.tag.slice(0, -1)} transform="translate(${nextCx}, ${nextCy})">`;
+      out += fragment.slice(last, span.start) + nextTag;
+      last = span.end;
+      movedBounds = mergeBounds(movedBounds, {
+        left: spot.x - span.width / 2 - 4,
+        top: spot.y - span.height / 2 - 4,
+        right: spot.x + span.width / 2 + 4,
+        bottom: spot.y + span.height / 2 + 4,
+      });
+    }
+    return last === 0 ? fragment : out + fragment.slice(last);
+  });
+
+  if (!movedBounds || !canAdjustViewBox) return updated;
+  return updated.replace(
+    /(<svg\b[^>]*\bviewBox=")\s*([-\d.e]+)\s+([-\d.e]+)\s+([-\d.e]+)\s+([-\d.e]+)\s*(")/,
+    (whole: string, head: string, vx: string, vy: string, vw: string, vh: string, tail: string) => {
+      const x = Number(vx);
+      const y = Number(vy);
+      const w = Number(vw);
+      const h = Number(vh);
+      if (!movedBounds || !Number.isFinite(w) || !Number.isFinite(h)) return whole;
+      const left = Math.min(x, movedBounds.left);
+      const top = Math.min(y, movedBounds.top);
+      const right = Math.max(x + w, movedBounds.right);
+      const bottom = Math.max(y + h, movedBounds.bottom);
+      if (left === x && top === y && right === x + w && bottom === y + h) return whole;
+      return `${head}${roundCoord(left)} ${roundCoord(top)} ${roundCoord(right - left)} ${roundCoord(bottom - top)}${tail}`;
+    },
+  );
 }
 
 /** Clears cluster titles within a single Dagre root using only that root's own edges and labels. */
@@ -322,36 +741,7 @@ function clearRootClusterTitles(fragment: string): string {
  * clear place inside its subgraph.
  */
 export function clearClusterTitles(svg: string): string {
-  ROOT_OPEN.lastIndex = 0;
-  const first = ROOT_OPEN.exec(svg);
-  if (!first) return clearRootClusterTitles(svg);
-
-  const processScope = (scope: string): string => {
-    const nested: string[] = [];
-    let masked = "";
-    let cursor = 0;
-    let searchFrom = 0;
-    while (searchFrom < scope.length) {
-      ROOT_OPEN.lastIndex = searchFrom;
-      const match = ROOT_OPEN.exec(scope);
-      if (!match) break;
-      const openEnd = match.index + match[0].length;
-      const closeEnd = findGroupEnd(scope, openEnd);
-      if (closeEnd === -1) break;
-      const inner = scope.slice(openEnd, closeEnd - 4);
-      const clearedInner = processScope(inner);
-      const token = `\0ROOT_${nested.length}\0`;
-      nested.push(`${match[0]}${clearedInner}</g>`);
-      masked += scope.slice(cursor, match.index) + token;
-      cursor = closeEnd;
-      searchFrom = closeEnd;
-    }
-    masked += scope.slice(cursor);
-    const cleared = clearRootClusterTitles(masked);
-    return cleared.replace(/\0ROOT_(\d+)\0/g, (_m, idx: string) => nested[Number(idx)] ?? "");
-  };
-
-  return processScope(svg);
+  return mapRoots(svg, clearRootClusterTitles);
 }
 
 let renderCount = 0;
@@ -474,7 +864,7 @@ export interface Drawing {
 }
 
 async function draw(code: string, light: boolean, layout: DiagramLayout): Promise<Drawing> {
-  const [{ default: mermaid }, { registerOrganicLayout, organicRenderAttempts }] =
+  const [{ default: mermaid }, { registerOrganicLayout, organicRenderAttempts, placeEdgeLabels }] =
     await loadMermaidModules();
   registerOrganicLayout(mermaid);
   const horizontal = HORIZONTAL_FLOW.test(code);
@@ -488,7 +878,8 @@ async function draw(code: string, light: boolean, layout: DiagramLayout): Promis
     }
     renderCount += 1;
     const { svg } = await mermaid.render(`mermaid-${renderCount}`, code);
-    const placed = flowchart ? clearClusterTitles(svg) : svg;
+    const cleared = flowchart && name === "dagre" ? clearFlowLabels(svg, placeEdgeLabels) : svg;
+    const placed = flowchart ? clearClusterTitles(cleared) : cleared;
     return { svg: addEdgeFlowStreaks(openArrowheads(stripSvgKeyframes(placed))), layout: name };
   };
   if (layout === "dagre") return render("dagre");
