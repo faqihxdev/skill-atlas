@@ -84,7 +84,10 @@ export function GraphControls({
 
   return (
     <div data-map-toolbar className="flex max-w-full flex-wrap items-start justify-start gap-[8px]">
-      <div className={PILL} data-map-pill="global">
+      <div
+        className={`${PILL} max-md:[@media(max-height:499px)]:flex-nowrap max-md:[@media(max-height:499px)]:overflow-x-auto max-md:[@media(max-height:499px)]:scroll-none`}
+        data-map-pill="global"
+      >
         {workspaceMenu ? <span className={RUN}>{workspaceMenu}</span> : null}
         <span className={RUN}>
           {hasNodes ? (
