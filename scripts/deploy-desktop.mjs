@@ -95,7 +95,7 @@ async function stopRunningCopy(localAppData, installedExe) {
 }
 
 async function waitForHealth(expectedCommit) {
-  const deadline = Date.now() + 15_000;
+  const deadline = Date.now() + 30_000;
   let last = null;
   while (Date.now() < deadline) {
     try {
