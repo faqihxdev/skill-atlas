@@ -638,8 +638,12 @@ export function App() {
   const isMobile = chatLayout.presentation === "mobile-tab";
   const mobileChatActive = isMobile && chatVisible;
   const emptySetup = hidePanel && !mobileChatActive;
+  const tightMobileChat =
+    isMobile &&
+    chatVisible &&
+    (contentHeight < 500 || (contentHeight < 600 && rootFontPx >= 20) || rootFontPx >= 24);
   const shortLandscapeKey =
-    isMobile && contentHeight < 500
+    isMobile && (contentHeight < 500 || tightMobileChat)
       ? chatVisible
         ? "chat"
         : selectedId !== null
@@ -728,7 +732,12 @@ export function App() {
             className="flex min-h-0 flex-1 flex-col overflow-hidden"
           >
             {mobileChatActive ? (
-              <ChatPanel index={index} layout={chatLayout} presentation="mobile-tab" />
+              <ChatPanel
+                index={index}
+                layout={chatLayout}
+                presentation="mobile-tab"
+                sheetExpanded={effectivePanelExpanded}
+              />
             ) : (
               <>
                 {openFinding ? <FindingStepperBar index={index} finding={openFinding} /> : null}

@@ -328,6 +328,9 @@ export type AgentBackendId = z.infer<typeof agentBackendIdSchema>;
 /** A model name passed to a CLI as one argument; it may not start with `-`, so it is never a flag. */
 export const CHAT_MODEL_NAME = /^\w[\w./:-]{0,119}$/;
 
+/** The built-in Claude model ID sent when neither config.json nor the environment picks one. */
+export const DEFAULT_CLAUDE_MODEL = "claude-sonnet-5-6";
+
 const chatUiStateSchema = z.object({
   selectedId: z.nullable(z.string()),
   tab: z.enum(["read", "details", "findings"]),

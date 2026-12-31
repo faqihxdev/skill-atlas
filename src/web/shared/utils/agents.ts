@@ -1,4 +1,4 @@
-import type { AgentBackendId } from "../../../shared/atlas.ts";
+import { DEFAULT_CLAUDE_MODEL, type AgentBackendId } from "../../../shared/atlas.ts";
 import type { ConnectableProviderId } from "./desktop.ts";
 
 const WINDOWS = typeof navigator !== "undefined" && /Windows/i.test(navigator.userAgent);
@@ -99,3 +99,40 @@ export const SETUP_REVIEW_PROMPT = "Review my Skill Atlas setup and propose chan
 
 /** What Chat is asked to group skills that have no group yet. */
 export const GROUP_SKILLS_PROMPT = "Group my ungrouped skills and propose the change";
+
+export interface ResolvedAgentModel {
+  /** Model choices to show, prepending an explicit current/default option if unmatched. */
+  options: readonly { id: string; label: string }[];
+  /** Selected option ID that matches one entry in `options` (or `""` when no model is active). */
+  selectedId: string;
+  /** Short label for the trigger (never a raw built-in alias ID like `claude-sonnet-5-6`). */
+  label: string | null;
+}
+
+/**
+ * Resolves the active model against the backend's list so model pickers never leave every option
+ * unchecked or silently fall back to the first item.
+ */
+export function resolveAgentModel(
+  backend: AgentBackendId,
+  models: readonly { id: string; label: string }[],
+  activeModel: string | null,
+  defaultModel: string | null,
+): ResolvedAgentModel {
+  const current = activeModel ?? defaultModel;
+  if (!current) return { options: models, selectedId: "", label: null };
+  const exact = models.find((item) => item.id === current);
+  if (exact) return { options: models, selectedId: exact.id, label: exact.label };
+  // Only the server's built-in Claude default maps to Claude's `sonnet` entry; pinned Sonnet
+  // versions such as `claude-sonnet-4-5` stay explicit so switching to `sonnet` still works.
+  if (backend === "claude" && current === DEFAULT_CLAUDE_MODEL) {
+    const sonnet = models.find((item) => item.id === "sonnet");
+    if (sonnet) return { options: models, selectedId: sonnet.id, label: sonnet.label };
+  }
+  const label = current === defaultModel ? `${current} (default)` : `${current} (current)`;
+  return {
+    options: [{ id: current, label }, ...models],
+    selectedId: current,
+    label: current,
+  };
+}

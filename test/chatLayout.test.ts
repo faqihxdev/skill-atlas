@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { resolveAgentModel } from "../src/web/shared/utils/agents.ts";
 import {
   CHAT_DOCK_DEFAULT_WIDTH,
   CHAT_DOCK_MIN_VIEWPORT,
@@ -251,5 +252,43 @@ describe("computeChatLayout", () => {
     });
     expect(wideChatShort.toast.dockInLeftPanel).toBe(false);
     expect(wideChatShort.toast.right).toBeGreaterThan(wideChatShort.width);
+  });
+});
+
+describe("resolveAgentModel", () => {
+  const claudeModels = [
+    { id: "sonnet", label: "Sonnet" },
+    { id: "opus", label: "Opus" },
+    { id: "fable", label: "Fable" },
+  ];
+
+  it("maps the built-in Claude Sonnet default ID to the Sonnet entry", () => {
+    expect(
+      resolveAgentModel("claude", claudeModels, "claude-sonnet-5-6", "claude-sonnet-5-6"),
+    ).toEqual({
+      options: claudeModels,
+      selectedId: "sonnet",
+      label: "Sonnet",
+    });
+  });
+
+  it("keeps a pinned Sonnet model explicit so switching to the sonnet alias still works", () => {
+    expect(
+      resolveAgentModel("claude", claudeModels, "claude-sonnet-4-5", "claude-sonnet-4-5"),
+    ).toEqual({
+      options: [{ id: "claude-sonnet-4-5", label: "claude-sonnet-4-5 (default)" }, ...claudeModels],
+      selectedId: "claude-sonnet-4-5",
+      label: "claude-sonnet-4-5",
+    });
+  });
+
+  it("preserves an explicit selected option for an unmatched custom model ID", () => {
+    expect(
+      resolveAgentModel("claude", claudeModels, "claude-custom-1", "claude-sonnet-5-6"),
+    ).toEqual({
+      options: [{ id: "claude-custom-1", label: "claude-custom-1 (current)" }, ...claudeModels],
+      selectedId: "claude-custom-1",
+      label: "claude-custom-1",
+    });
   });
 });

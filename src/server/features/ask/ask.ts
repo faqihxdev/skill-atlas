@@ -6,6 +6,7 @@ import {
   AGENT_BACKEND_IDS,
   agentBackendIdSchema,
   CHAT_MODEL_NAME,
+  DEFAULT_CLAUDE_MODEL,
   type AgentBackendId,
   type ChatAction,
   type ChatBackendInfo,
@@ -77,7 +78,6 @@ const MAX_ACTIVE_TURNS = 2;
 const MAX_HISTORY_ENTRIES = 12;
 const DEFAULT_IDLE_TTL_MS = 15 * 60_000;
 const DEFAULT_START_TIMEOUT_MS = 30_000;
-const DEFAULT_CLAUDE_MODEL = "claude-sonnet-5-6";
 
 /** Which provider's MCP registrations belong to each CLI, so they can be switched off in Chat. */
 const MCP_OWNER: Record<AgentBackendId, ProviderId | null> = {
