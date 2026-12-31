@@ -1375,18 +1375,21 @@ const JOURNEYS: Journey[] = [
       await workflow.click();
       await card(page, "skill:alpha").waitFor({ state: "detached" });
       check(await folded(workflow), "folded header says it is collapsed");
-      const problems = (await app.atlas()).findings.filter(
+      const groupFindings = (await app.atlas()).findings.filter(
         (finding) =>
           !finding.dismissed &&
-          finding.severity !== "info" &&
           (finding.nodeId === "skill:alpha" || finding.nodeId === "skill:beta"),
+      );
+      const groupErrors = groupFindings.filter((finding) => finding.severity === "error").length;
+      const groupWarnings = groupFindings.filter(
+        (finding) => finding.severity === "warning",
       ).length;
       const barLabel = (await workflow.getAttribute("aria-label")) ?? "";
       check(
-        new RegExp(`^Group: Coding workflow, 2\\sskills, ${problems}\\serrors or warnings$`).test(
-          barLabel,
-        ),
-        `folded bar names its skills and ${problems} problems (${barLabel})`,
+        new RegExp(
+          `^Group: Coding workflow, 2\\sskills, ${groupErrors}\\serror, ${groupWarnings}\\swarnings$`,
+        ).test(barLabel),
+        `folded bar names its skills, ${groupErrors} error and ${groupWarnings} warnings (${barLabel})`,
       );
       check(
         (await page.locator('.atlas-edge, .atlas-card[data-dim="true"]').count()) === 0,

@@ -1,6 +1,7 @@
-import type { AtlasNode, NodeKind, ProviderId } from "../../../shared/atlas.ts";
+import type { Atlas, AtlasNode, NodeKind, ProviderId } from "../../../shared/atlas.ts";
 import { hueOf, type KindHue } from "../../shared/ui/Marks.tsx";
 import { isStructural, type AtlasIndex } from "../../shared/utils/atlasIndex.ts";
+import { nodePath } from "../../shared/utils/format.ts";
 
 export const CARD_SIZE: Record<NodeKind, { w: number; h: number }> = {
   provider: { w: 192, h: 38 },
@@ -197,4 +198,39 @@ export function linksFrom(
     lines.set(id, { id, source: hub, target, structural });
   }
   return [...lines.values()];
+}
+
+/**
+ * Labels duplicate same-lane cards in a project workspace with either the project name or
+ * `Global`, comparing each node's real path against `scope.path` so global provider docs like
+ * `doc:@opencode/AGENTS.md` are never mislabeled as project files.
+ */
+export function duplicateCardOrigins(
+  nodes: readonly AtlasNode[],
+  scope: Pick<Atlas, "scope">["scope"],
+): Map<string, string> {
+  const map = new Map<string, string>();
+  if (!scope?.path) return map;
+  const projectRoot = scope.path.replaceAll("\\", "/").replace(/\/+$/, "").toLowerCase();
+  const inProject = (node: AtlasNode): boolean => {
+    const raw = nodePath(node)?.replaceAll("\\", "/").replace(/\/+$/, "").toLowerCase();
+    return raw !== undefined && (raw === projectRoot || raw.startsWith(`${projectRoot}/`));
+  };
+  const byKey = new Map<string, AtlasNode[]>();
+  for (const node of nodes) {
+    const shown = node.kind === "doc" ? node.name.replace(/^notes\//, "") : node.name;
+    const key = `${node.kind}:${node.kind === "doc" && node.role === "note" ? "note" : "main"}:${shown}`;
+    const list = byKey.get(key);
+    if (list) list.push(node);
+    else byKey.set(key, [node]);
+  }
+  for (const list of byKey.values()) {
+    if (list.length < 2) continue;
+    const tagged = list.map((node) => ({ node, local: inProject(node) }));
+    if (!tagged.some((item) => item.local)) continue;
+    for (const { node, local } of tagged) {
+      map.set(node.id, local ? scope.name : "Global");
+    }
+  }
+  return map;
 }

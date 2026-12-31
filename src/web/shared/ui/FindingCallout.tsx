@@ -230,7 +230,12 @@ export function FindingStepperBar({ index, finding }: { index: AtlasIndex; findi
           <ChevronRight size={14} aria-hidden />
         </IconButton>
       </div>
-      <span className="min-w-0 truncate text-[0.75rem] text-ink-muted">{contextLabel}</span>
+      <span className="min-w-0 truncate text-[0.75rem] text-ink-muted">
+        {contextLabel}
+        {!bracketKeys && canStep ? (
+          <span className="ml-1.5 text-ink-muted touch:hidden">(use arrows)</span>
+        ) : null}
+      </span>
     </div>
   );
 }

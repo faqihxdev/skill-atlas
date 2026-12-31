@@ -253,6 +253,11 @@ export function MapFocusBar({ index, inline = false }: { index: AtlasIndex; inli
               >
                 {stepIndex >= 0 ? stepIndex + 1 : "–"} / {count}
               </span>
+              {inline ? (
+                <span aria-hidden className="cap-box shrink-0 text-ink-muted">
+                  {count === 1 ? "card" : "cards"}
+                </span>
+              ) : null}
               <Tip label="Next highlighted card" keys="]" side="bottom">
                 <button
                   type="button"
