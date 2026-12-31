@@ -4580,13 +4580,11 @@ const JOURNEYS: Journey[] = [
       };
       await card(page, "skill:alpha").waitFor();
 
-      // Ctrl+, opens it; Checks tab holds optional checks, expanding lets a switch save at once, Undo puts it back, Esc returns focus.
+      // Ctrl+, opens it; Checks tab shows optional checks right away, a switch saves at once, Undo puts it back, Esc returns focus.
       await theme.focus();
       await page.keyboard.press("Control+,");
       await prefs.waitFor();
       await prefs.locator('[data-prefs-nav="checks"]').click();
-      const checksToggle = prefs.locator("[data-checks-toggle]");
-      await checksToggle.click();
       const toggle = prefs.locator("[data-rule-switch]").first();
       await toggle.waitFor();
       const rule = (await toggle.getAttribute("data-rule-switch")) ?? "";
@@ -4668,6 +4666,37 @@ const JOURNEYS: Journey[] = [
       await shoot("390-dark");
       await setTheme(page, "light");
       await shoot("390-light");
+      await page.keyboard.press("Escape");
+      await prefs.waitFor({ state: "detached" });
+
+      // Broken config: Reset two-step confirm restores focus on open, cancel, and reset completion.
+      await page.setViewportSize({ width: 1280, height: 800 });
+      await fs.writeFile(configFile, "{ invalid json\n", "utf8");
+      await page.reload();
+      await card(page, "skill:alpha").waitFor();
+      await page.keyboard.press("Control+,");
+      await prefs.waitFor();
+      const healthBanner = prefs.locator("[data-config-broken-banner]");
+      await healthBanner.waitFor();
+      const resetTrigger = healthBanner.getByRole("button", { name: /^Reset to defaults/ });
+      await resetTrigger.click();
+      await app.until(
+        async () => (await healthBanner.locator('button:focus:has-text("Cancel")').count()) === 1,
+        "opening Reset to defaults moves focus to Cancel",
+      );
+      await healthBanner.getByRole("button", { name: "Cancel" }).click();
+      await app.until(
+        async () =>
+          (await healthBanner.locator('button:focus:has-text("Reset to defaults")').count()) === 1,
+        "cancelling Reset to defaults restores focus to trigger button",
+      );
+      await resetTrigger.click();
+      await healthBanner.getByRole("button", { name: "Confirm reset" }).click();
+      await prefs.locator("[data-config-reset-notice]").waitFor();
+      await app.until(
+        async () => (await prefs.locator("[data-config-reset-notice]:focus").count()) === 1,
+        "completing Reset focuses the reset notice",
+      );
     },
   },
   {
@@ -4675,7 +4704,7 @@ const JOURNEYS: Journey[] = [
     isolated: async (app) => {
       await app.start();
     },
-    run: async (page, _app, shoot) => {
+    run: async (page, app, shoot) => {
       await page.addInitScript(`(() => {
         let state = {
           ownsServer: false,
@@ -4696,7 +4725,7 @@ const JOURNEYS: Journey[] = [
             { id: "codex", detected: true, targetDir: "~/.codex/skills/skill-atlas-setup", status: "not-connected" },
             { id: "cursor", detected: false, targetDir: "~/.cursor/skills/skill-atlas-setup", status: "not-connected" },
             { id: "opencode", detected: false, targetDir: "~/.config/opencode/skills/skill-atlas-setup", status: "not-connected" },
-            { id: "antigravity", detected: false, targetDir: "~/.gemini/antigravity/skills/skill-atlas-setup", status: "not-connected" },
+            { id: "antigravity", detected: false, targetDir: "~/.gemini/antigravity/skills/skill-atlas-setup", status: "modified" },
           ],
         };
         let failFirstSwitch = true;
@@ -4828,6 +4857,20 @@ const JOURNEYS: Journey[] = [
       await skillsToggle.click();
       await agentSection.getByRole("button", { name: "Connect all found" }).click();
       await agentSection.locator('[data-connect-agent="claude"]').getByText("Connected").waitFor();
+
+      // Replace with ours two-step confirm restores focus cleanly on open and cancel.
+      const antiRow = agentSection.locator('[data-connect-agent="antigravity"]');
+      await antiRow.getByRole("button", { name: /^Replace with ours/ }).click();
+      await app.until(
+        async () => (await antiRow.locator('button:focus:has-text("Cancel")').count()) === 1,
+        "opening Replace with ours moves focus to Cancel",
+      );
+      await antiRow.getByRole("button", { name: "Cancel" }).click();
+      await app.until(
+        async () =>
+          (await antiRow.locator('button:focus:has-text("Replace with ours")').count()) === 1,
+        "cancelling Replace with ours restores focus to trigger button",
+      );
 
       await prefs.locator('[data-prefs-nav="desktop"]').click();
       const desktopSection = prefs.locator('[data-prefs-section="desktop"]');

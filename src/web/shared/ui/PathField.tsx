@@ -33,8 +33,10 @@ export function PathField({
   label,
   placeholder,
   action,
+  disabled = false,
   hint,
   mismatchHint,
+  mismatchAction,
   acceptSuggestion,
   inputRef,
   onAdd,
@@ -44,10 +46,15 @@ export function PathField({
   label: string;
   placeholder: string;
   action: string;
+  disabled?: boolean;
   /** How a found folder would be used, after what it holds: "Adds a skill folder". */
   hint: (probe: Probe) => string | null;
   /** Shown when a folder exists and has content, but does not fit this field's expected type. */
   mismatchHint?: (probe: Probe) => string | null;
+  /** Optional one-click transfer when a probed folder belongs to the other folder kind. */
+  mismatchAction?: (
+    probe: Probe,
+  ) => { label: string; run: (path: string) => Promise<Refusal | null> } | null;
   /** Filters suggested alternate folders so a field never offers a folder kind it will reject. */
   acceptSuggestion?: (kind: "skills-folder" | "project") => boolean;
   inputRef?: (element: HTMLInputElement | null) => void;
@@ -95,15 +102,19 @@ export function PathField({
 
   const usable = status.kind === "found" ? hint(status.probe) : null;
   const mismatch = status.kind === "found" && usable === null ? mismatchHint?.(status.probe) : null;
+  const transfer =
+    !disabled && status.kind === "found" && usable === null
+      ? (mismatchAction?.(status.probe) ?? null)
+      : null;
 
   const submit = async () => {
-    if (saving) return;
+    if (disabled || saving) return;
     if (status.kind === "idle") {
       setError("Type a folder path first.");
       return;
     }
     if (status.kind !== "found" || usable === null) {
-      if (mismatch) setError(mismatch);
+      if (mismatch && !transfer) setError(mismatch);
       return;
     }
     setSaving(true);
@@ -142,11 +153,12 @@ export function PathField({
           type="text"
           spellCheck={false}
           autoComplete="off"
+          disabled={disabled}
           value={value}
           placeholder={placeholder}
           aria-describedby={statusId}
           aria-invalid={error !== null || undefined}
-          className="min-h-[min(2rem,40px)] min-w-0 flex-1 basis-48 rounded-md border border-control-edge bg-canvas px-2.5 font-mono text-[0.8125rem] text-ink-primary outline-none placeholder:font-sans placeholder:text-ink-muted focus:border-ink-primary touch:min-h-[44px]"
+          className="min-h-[min(2rem,40px)] min-w-0 flex-1 basis-48 rounded-md border border-control-edge bg-canvas px-2.5 font-mono text-[0.8125rem] text-ink-primary outline-none placeholder:font-sans placeholder:text-ink-muted focus:border-ink-primary disabled:cursor-not-allowed disabled:opacity-50 touch:min-h-[44px]"
           onChange={(event) => {
             setValue(event.target.value);
             check(event.target.value);
@@ -154,6 +166,7 @@ export function PathField({
         />
         {desktop ? (
           <Button
+            disabled={disabled}
             onClick={() => {
               void desktop?.pickFolder().then((picked) => {
                 if (picked === null) return;
@@ -169,7 +182,8 @@ export function PathField({
         <Button
           type="submit"
           variant="primary"
-          aria-disabled={saving || status.kind !== "found" || usable === null}
+          disabled={disabled}
+          aria-disabled={disabled || saving || status.kind !== "found" || usable === null}
         >
           {saving ? "Adding…" : action}
         </Button>
@@ -198,10 +212,37 @@ export function PathField({
                 : status.kind === "found"
                   ? usable
                     ? `${describeProbe(status.probe)}. ${usable}.`
-                    : (mismatch ?? describeProbe(status.probe))
+                    : transfer
+                      ? describeProbe(status.probe)
+                      : (mismatch ?? describeProbe(status.probe))
                   : ""}
         </span>
       </p>
+      {transfer ? (
+        <div className="flex flex-wrap items-center gap-2 rounded-md border border-hairline bg-canvas px-2.5 py-2 text-[0.78125rem]">
+          <span className="min-w-0 flex-1 basis-44 text-ink-secondary">{mismatch}</span>
+          <Button
+            variant="secondary"
+            aria-disabled={saving}
+            onClick={() => {
+              if (saving) return;
+              setSaving(true);
+              setError(null);
+              void transfer.run(value.trim()).then((refusal) => {
+                setSaving(false);
+                if (refusal) {
+                  setError(refusal.error);
+                  return;
+                }
+                setValue("");
+                setStatus({ kind: "idle" });
+              });
+            }}
+          >
+            {saving ? "Adding…" : transfer.label}
+          </Button>
+        </div>
+      ) : null}
       {suggestion ? (
         <div className="flex flex-wrap items-center gap-2 rounded-md border border-hairline bg-canvas px-2.5 py-2 text-[0.78125rem]">
           <span className="min-w-0 flex-1 basis-44 [overflow-wrap:anywhere] text-ink-secondary">

@@ -138,6 +138,265 @@ describe("content search ranking", () => {
     expect(exact.hits).toHaveLength(1);
     expect(exact.truncated).toBe(false);
   });
+
+  it("ranks whole-word matches above substring matches even across file tiers", () => {
+    const index = new SearchIndex([
+      makeFile({
+        nodeId: "skill:md-sub",
+        nodeName: "a-md-sub",
+        path: "SKILL.md",
+        kind: "skill",
+        text: "Always work in a clean worktree.\n",
+      }),
+      makeFile({
+        nodeId: "skill:md-only-sub",
+        nodeName: "a-md-only-sub",
+        path: "SKILL.md",
+        kind: "skill",
+        text: "Create a git worktree before editing.\n",
+      }),
+      makeFile({
+        nodeId: "skill:script-whole",
+        nodeName: "z-script-whole",
+        path: "scripts/run.sh",
+        kind: "script",
+        text: "# Do the work here\n",
+      }),
+    ]);
+
+    const result = index.search("work");
+    expect(result.hits.map((hit) => hit.nodeId)).toEqual([
+      "skill:md-sub",
+      "skill:script-whole",
+      "skill:md-only-sub",
+    ]);
+    // On a line with both whole-word and substring occurrences, highlight only the whole word.
+    const mixed = result.hits[0]!;
+    expect(mixed.highlights.map(([s, e]) => mixed.snippet.slice(s, e))).toEqual(["work"]);
+    // On a substring-only hit, still highlight the matched substring so the user sees why it matched.
+    const subOnly = result.hits[2]!;
+    expect(subOnly.highlights.map(([s, e]) => subOnly.snippet.slice(s, e))).toEqual(["work"]);
+  });
+
+  it("omits substring-only matches for short words (3 chars or fewer) and highlights whole words only", () => {
+    const index = new SearchIndex([
+      makeFile({
+        nodeId: "skill:noise",
+        nodeName: "noise",
+        path: "SKILL.md",
+        kind: "skill",
+        text: "Continuing the build guide requires quick checks.\n",
+      }),
+      makeFile({
+        nodeId: "skill:real-ui",
+        nodeName: "real-ui",
+        path: "SKILL.md",
+        kind: "skill",
+        text: "Continuing the ui-ux review.\nPolishing UI details.\n",
+      }),
+      makeFile({
+        nodeId: "skill:multi-noise",
+        nodeName: "multi-noise",
+        path: "SKILL.md",
+        kind: "skill",
+        text: "Continuing design work.\n",
+      }),
+      makeFile({
+        nodeId: "skill:multi-real",
+        nodeName: "multi-real",
+        path: "SKILL.md",
+        kind: "skill",
+        text: "UI design work.\n",
+      }),
+    ]);
+
+    const shortSingle = index.search("ui");
+    expect(shortSingle.hits.map((hit) => hit.nodeId)).toEqual([
+      "skill:real-ui",
+      "skill:multi-real",
+    ]);
+    expect(shortSingle.hits[0]?.moreLines).toBe(1);
+    expect(
+      shortSingle.hits[0]?.highlights.map(([s, e]) => shortSingle.hits[0]?.snippet.slice(s, e)),
+    ).toEqual(["ui"]);
+
+    const shortMulti = index.search("ui design");
+    expect(shortMulti.hits.map((hit) => hit.nodeId)).toEqual(["skill:multi-real"]);
+  });
+
+  it("does not stop early on 20 substring markdown hits when a script has a whole-word match", () => {
+    const files: ScannedFileText[] = [];
+    for (let i = 0; i < 22; i += 1) {
+      files.push(
+        makeFile({
+          nodeId: `skill:sub-${String(i).padStart(2, "0")}`,
+          nodeName: `sub-${String(i).padStart(2, "0")}`,
+          path: "SKILL.md",
+          kind: "skill",
+          text: `Isolated worktree ${i}.\n`,
+        }),
+      );
+    }
+    files.push(
+      makeFile({
+        nodeId: "skill:whole-script",
+        nodeName: "whole-script",
+        path: "scripts/work.ts",
+        kind: "script",
+        text: "// Run work here\n",
+      }),
+    );
+    const result = new SearchIndex(files).search("work");
+    expect(result.hits[0]?.nodeId).toBe("skill:whole-script");
+    expect(result.truncated).toBe(true);
+  });
+
+  it("does not let an earlier substring phrase hide whole-word matches later in the same file", () => {
+    const workUi = new SearchIndex([
+      makeFile({
+        nodeId: "skill:spread",
+        nodeName: "a-spread",
+        path: "SKILL.md",
+        kind: "skill",
+        text: `work\n${"filler\n".repeat(10)}ui\n`,
+      }),
+      makeFile({
+        nodeId: "skill:same-line-whole",
+        nodeName: "b-same-line-whole",
+        path: "SKILL.md",
+        kind: "skill",
+        text: "the network ui\nDo the work in the ui.\n",
+      }),
+    ]).search("work ui");
+    expect(workUi.hits.map((hit) => hit.nodeId)).toEqual(["skill:same-line-whole", "skill:spread"]);
+    expect(workUi.hits[0]?.line).toBe(2);
+
+    const workGuide = new SearchIndex([
+      makeFile({
+        nodeId: "skill:spread",
+        nodeName: "a-spread",
+        path: "SKILL.md",
+        kind: "skill",
+        text: "work\nx\nguide\n",
+      }),
+      makeFile({
+        nodeId: "skill:same-line-plus-whole",
+        nodeName: "b-same-line-plus-whole",
+        path: "SKILL.md",
+        kind: "skill",
+        text: "worktree for the guide\nwork\n",
+      }),
+    ]).search("work guide");
+    expect(workGuide.hits.map((hit) => hit.nodeId)).toEqual([
+      "skill:same-line-plus-whole",
+      "skill:spread",
+    ]);
+
+    // Underscores act as word separators so short tokens like `mcp` match `mcp_servers`.
+    const underscore = new SearchIndex([
+      makeFile({
+        nodeId: "skill:cfg",
+        nodeName: "cfg",
+        path: "SKILL.md",
+        kind: "skill",
+        text: "Configure [mcp_servers.demo] here.\n",
+      }),
+    ]).search("mcp");
+    expect(underscore.hits.map((hit) => hit.nodeId)).toEqual(["skill:cfg"]);
+  });
+
+  it("does not turn a sliced word tail on a long line into a fake whole-word short highlight", () => {
+    const pad = "z ".repeat(126);
+    const line = `xxx gui ${pad}real ui match ${pad}end\n`;
+    const index = new SearchIndex([
+      makeFile({
+        nodeId: "skill:long-ui",
+        nodeName: "long-ui",
+        path: "SKILL.md",
+        kind: "skill",
+        text: line,
+      }),
+    ]);
+    const hit = index.search("ui").hits[0];
+    expect(hit?.snippet).toContain("real ui match");
+    expect(hit?.highlights.map(([s, e]) => hit.snippet.slice(s, e))).toEqual(["ui"]);
+  });
+
+  it("ranks an exact whole-word phrase ahead of a substring phrase even when words appear whole elsewhere", () => {
+    const pair = new SearchIndex([
+      makeFile({
+        nodeId: "skill:a-substring-phrase",
+        nodeName: "a-substring-phrase",
+        path: "SKILL.md",
+        kind: "skill",
+        text: "the network ui\nwork\nui\n",
+      }),
+      makeFile({
+        nodeId: "skill:z-exact-phrase",
+        nodeName: "z-exact-phrase",
+        path: "SKILL.md",
+        kind: "skill",
+        text: "Do work ui now\n",
+      }),
+    ]).search("work ui");
+    expect(pair.hits.map((hit) => hit.nodeId)).toEqual([
+      "skill:z-exact-phrase",
+      "skill:a-substring-phrase",
+    ]);
+
+    const files: ScannedFileText[] = [];
+    for (let i = 0; i < 20; i += 1) {
+      files.push(
+        makeFile({
+          nodeId: `skill:sub-${String(i).padStart(2, "0")}`,
+          nodeName: `sub-${String(i).padStart(2, "0")}`,
+          path: "SKILL.md",
+          kind: "skill",
+          text: `the network ui ${i}\nwork\nui\n`,
+        }),
+      );
+    }
+    files.push(
+      makeFile({
+        nodeId: "skill:exact-script",
+        nodeName: "exact-script",
+        path: "scripts/ui.ts",
+        kind: "script",
+        text: "// Do work ui now\n",
+      }),
+    );
+    const twenty = new SearchIndex(files).search("work ui");
+    expect(twenty.hits[0]?.nodeId).toBe("skill:exact-script");
+  });
+
+  it("keeps the match visible and highlighted inside long unbroken tokens", () => {
+    const cases = [
+      { query: "work", text: `data ${"Q".repeat(300)}work${"Q".repeat(400)} end\n`, want: "work" },
+      { query: "work", text: `data: work${"Q".repeat(600)} end\n`, want: "work" },
+      { query: "deadbeef", text: `key=${"deadbeef".repeat(100)}\n`, want: "deadbeef" },
+      {
+        query: "ab-cdef",
+        text: `data: ab-cdef${"Q".repeat(600)} end\n`,
+        want: "ab-cdef",
+      },
+    ];
+    for (const entry of cases) {
+      const hit = new SearchIndex([
+        makeFile({
+          nodeId: "skill:blob",
+          nodeName: "blob",
+          path: "SKILL.md",
+          kind: "skill",
+          text: entry.text,
+        }),
+      ]).search(entry.query).hits[0];
+      expect(hit?.snippet).toContain(entry.want);
+      expect(hit?.highlights.length).toBeGreaterThan(0);
+      expect(hit?.highlights.some(([s, e]) => hit.snippet.slice(s, e).includes(entry.want))).toBe(
+        true,
+      );
+    }
+  });
 });
 
 describe("positions and snippets", () => {
