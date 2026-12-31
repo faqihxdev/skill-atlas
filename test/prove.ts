@@ -1959,6 +1959,13 @@ const JOURNEYS: Journey[] = [
       await page.keyboard.press("Escape");
       await page.locator("aside #inspector-title").waitFor({ state: "detached" });
 
+      // At 1440x460 with the default 420px panel, the single-file sticky header keeps one steady height so the note stays clear.
+      await page.setViewportSize({ width: 1440, height: 460 });
+      await registryFinding.click();
+      await checkNoteInView(app, page, "1440x460");
+      await page.keyboard.press("Escape");
+      await page.locator("aside #inspector-title").waitFor({ state: "detached" });
+
       // On a phone held sideways the sheet is still growing as well.
       await page.setViewportSize({ width: 667, height: 375 });
       await registryFinding.click();

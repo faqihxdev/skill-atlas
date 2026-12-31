@@ -1,12 +1,5 @@
 import { Tabs } from "@base-ui/react/tabs";
-import {
-  ArrowLeft,
-  Check,
-  MessageSquareText,
-  PanelLeftClose,
-  PanelLeftOpen,
-  X,
-} from "lucide-react";
+import { ArrowLeft, Check, Copy, PanelLeftClose, PanelLeftOpen, X } from "lucide-react";
 import { useId, useRef, useState } from "react";
 import { hasFiles, type AtlasNode, type Finding } from "../../../shared/atlas.ts";
 import { useScrolledPast } from "../../shared/hooks/useScrolledPast.ts";
@@ -124,7 +117,7 @@ function CopyForChatAction({ index, node }: { index: AtlasIndex; node: AtlasNode
         {copied ? (
           <Check key="done" size={14} className="pop shrink-0" aria-hidden />
         ) : (
-          <MessageSquareText key="idle" size={14} className="shrink-0" aria-hidden />
+          <Copy key="idle" size={14} className="shrink-0" aria-hidden />
         )}
         <span className="hidden @min-[36rem]:inline-grid place-items-center">
           <span
@@ -452,8 +445,8 @@ export function Inspector({ index, node }: { index: AtlasIndex; node: AtlasNode 
               className={`items-center gap-x-[6px] ${
                 singleFileRead
                   ? backEntry
-                    ? "grid grid-cols-[minmax(0,1fr)_auto] gap-y-0 @min-[27.5rem]:flex @min-[27.5rem]:flex-nowrap @min-[27.5rem]:pr-[10px]"
-                    : "grid grid-cols-[minmax(0,1fr)_auto] gap-y-0 @min-[25rem]:flex @min-[25rem]:flex-nowrap @min-[25rem]:pr-[10px]"
+                    ? "grid grid-cols-[minmax(0,1fr)_auto] gap-y-0 @min-[33rem]:flex @min-[33rem]:flex-nowrap @min-[33rem]:pr-[10px]"
+                    : "grid grid-cols-[minmax(0,1fr)_auto] gap-y-0 @min-[31rem]:flex @min-[31rem]:flex-nowrap @min-[31rem]:pr-[10px]"
                   : "flex flex-nowrap pr-[10px]"
               }`}
             >
@@ -461,8 +454,8 @@ export function Inspector({ index, node }: { index: AtlasIndex; node: AtlasNode 
                 className={`flex min-w-0 items-center gap-[4px] ${
                   singleFileRead
                     ? backEntry
-                      ? "@min-[27.5rem]:flex-1"
-                      : "@min-[25rem]:flex-1"
+                      ? "@min-[33rem]:flex-1"
+                      : "@min-[31rem]:flex-1"
                     : "flex-1"
                 }`}
               >
@@ -470,7 +463,7 @@ export function Inspector({ index, node }: { index: AtlasIndex; node: AtlasNode 
                   <span
                     className={
                       singleFileRead
-                        ? "content-fade ml-[8px] hidden shrink-0 @min-[27.5rem]:inline-flex"
+                        ? "content-fade ml-[8px] hidden shrink-0 @min-[33rem]:inline-flex"
                         : "content-fade ml-[8px] inline-flex shrink-0"
                     }
                   >
@@ -494,9 +487,9 @@ export function Inspector({ index, node }: { index: AtlasIndex; node: AtlasNode 
                     title={shownNode.name}
                     className={`content-fade flex min-w-0 shrink items-center gap-1 text-[0.78125rem] font-medium text-ink-secondary ${
                       singleFileRead
-                        ? "min-w-[4.5rem] max-w-[10ch] @min-[27rem]:max-w-[13ch] @min-[32rem]:max-w-[18ch]"
+                        ? "min-w-[3.25rem] max-w-[10ch] @min-[31rem]:max-w-[13ch] @min-[36rem]:max-w-[18ch]"
                         : "max-w-[16ch] @min-[30rem]:max-w-[22ch]"
-                    } ${backEntry ? (singleFileRead ? "ml-[10px] @min-[27.5rem]:ml-[2px]" : "ml-[2px]") : singleFileRead ? "ml-[10px]" : "ml-[14px]"}`}
+                    } ${backEntry ? (singleFileRead ? "ml-[10px] @min-[33rem]:ml-[2px]" : "ml-[2px]") : singleFileRead ? "ml-[10px]" : "ml-[14px]"}`}
                   >
                     <NodeIcon node={shownNode} size={13} className="shrink-0" />
                     <span className="truncate">{shownNode.name}</span>
@@ -509,8 +502,8 @@ export function Inspector({ index, node }: { index: AtlasIndex; node: AtlasNode 
                   className={`scroll-fade-mask-x scroll-none relative flex min-w-0 flex-1 flex-wrap gap-y-0 overflow-visible @min-[20rem]:flex-nowrap @min-[20rem]:overflow-x-auto @min-[20rem]:overflow-y-hidden ${
                     singleFileRead
                       ? backEntry
-                        ? "gap-x-[8px] pr-[8px] @min-[27.5rem]:pr-[4px]"
-                        : "gap-x-[8px] pr-[8px] @min-[25rem]:pr-[4px]"
+                        ? "gap-x-[8px] pr-[8px] @min-[33rem]:pr-[4px]"
+                        : "gap-x-[8px] pr-[8px] @min-[31rem]:pr-[4px]"
                       : "gap-x-[14px] pr-[6px]"
                   } ${tabRowSticky && headerHidden ? "pl-[4px]" : "pl-[14px]"}`}
                 >
@@ -554,12 +547,12 @@ export function Inspector({ index, node }: { index: AtlasIndex; node: AtlasNode 
                 <div
                   className={`col-span-2 flex w-full max-w-full flex-wrap items-center justify-end gap-[2px] border-t border-hairline py-[4px] pr-[10px] pl-[12px] ${
                     backEntry
-                      ? "@min-[27.5rem]:order-2 @min-[27.5rem]:ml-auto @min-[27.5rem]:w-auto @min-[27.5rem]:shrink-0 @min-[27.5rem]:border-t-0 @min-[27.5rem]:py-0 @min-[27.5rem]:pr-0 @min-[27.5rem]:pl-[4px]"
-                      : "@min-[25rem]:order-2 @min-[25rem]:ml-auto @min-[25rem]:w-auto @min-[25rem]:shrink-0 @min-[25rem]:border-t-0 @min-[25rem]:py-0 @min-[25rem]:pr-0 @min-[25rem]:pl-[4px]"
+                      ? "@min-[33rem]:order-2 @min-[33rem]:ml-auto @min-[33rem]:w-auto @min-[33rem]:shrink-0 @min-[33rem]:border-t-0 @min-[33rem]:py-0 @min-[33rem]:pr-0 @min-[33rem]:pl-[4px]"
+                      : "@min-[31rem]:order-2 @min-[31rem]:ml-auto @min-[31rem]:w-auto @min-[31rem]:shrink-0 @min-[31rem]:border-t-0 @min-[31rem]:py-0 @min-[31rem]:pr-0 @min-[31rem]:pl-[4px]"
                   }`}
                 >
                   {tabRowSticky && headerHidden && backEntry ? (
-                    <span className="content-fade mr-auto inline-flex shrink-0 @min-[27.5rem]:hidden">
+                    <span className="content-fade mr-auto inline-flex shrink-0 @min-[33rem]:hidden">
                       <IconButton
                         label={`Back to ${backEntry.label}`}
                         keys="Alt+←"
@@ -591,8 +584,8 @@ export function Inspector({ index, node }: { index: AtlasIndex; node: AtlasNode 
                   className={
                     singleFileRead
                       ? backEntry
-                        ? "content-fade col-start-2 row-start-1 mr-[10px] @min-[27.5rem]:order-3 @min-[27.5rem]:mr-0"
-                        : "content-fade col-start-2 row-start-1 mr-[10px] @min-[25rem]:order-3 @min-[25rem]:mr-0"
+                        ? "content-fade col-start-2 row-start-1 mr-[10px] @min-[33rem]:order-3 @min-[33rem]:mr-0"
+                        : "content-fade col-start-2 row-start-1 mr-[10px] @min-[31rem]:order-3 @min-[31rem]:mr-0"
                       : "content-fade"
                   }
                   onClick={closeDetails}
