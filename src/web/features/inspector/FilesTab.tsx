@@ -20,11 +20,20 @@ import { matchingInspectorScroll, useUi } from "../../shared/state/ui.ts";
 import { Button, IconButton } from "../../shared/ui/Button.tsx";
 import { CodeView } from "../../shared/ui/CodeView.tsx";
 import { CopyIconButton } from "../../shared/ui/CopyButton.tsx";
+import { DataFileView } from "../../shared/ui/DataFileView.tsx";
 import { fadeInOnMount, Markdown } from "../../shared/ui/Markdown.tsx";
 import { NodeIcon } from "../../shared/ui/Marks.tsx";
 import { Segmented } from "../../shared/ui/Segmented.tsx";
+import { SvgFileView } from "../../shared/ui/SvgFileView.tsx";
+import { TableFileView } from "../../shared/ui/TableFileView.tsx";
 import type { AtlasIndex } from "../../shared/utils/atlasIndex.ts";
-import { isMarkdownFile, splitFilePath } from "../../shared/utils/files.ts";
+import {
+  fileRenderFormat,
+  hasRenderedView,
+  isMarkdownFile,
+  splitFilePath,
+} from "../../shared/utils/files.ts";
+import { structuredFormatForPath } from "../../shared/utils/structuredData.ts";
 import { closeDetails, focusFirstSoon, focusInspector } from "../../shared/utils/focus.ts";
 import { formatBytes } from "../../shared/utils/format.ts";
 import {
@@ -257,6 +266,7 @@ export function FileControls({
   onSourceChange: (source: boolean) => void;
 }) {
   const markdown = isMarkdownFile(file.path) && file.lines !== null;
+  const renderable = hasRenderedView(file.path) && file.lines !== null;
   const headings = markdown && view ? cachedHeadings(view.data) : [];
   const outlined = headings.length >= MIN_SECTIONS;
   return (
@@ -277,7 +287,7 @@ export function FileControls({
       >
         <CopyIconButton getText={() => file.abs} label="Copy file path" />
       </span>
-      {markdown ? (
+      {renderable ? (
         <Segmented
           label="Show the file as"
           options={FILE_MODES}
@@ -376,8 +386,9 @@ function Reader({
     );
   }
 
-  const docKey = `${view.node.id}:${view.file.path}:${view.source ? "src" : "md"}`;
-  const preSplit = view.source ? undefined : cachedSplit(view.data);
+  const renderFormat = view.source ? null : fileRenderFormat(view.file.path);
+  const docKey = `${view.node.id}:${view.file.path}:${view.source ? "src" : (renderFormat ?? "md")}`;
+  const preSplit = renderFormat === "markdown" ? cachedSplit(view.data) : undefined;
 
   return (
     <div
@@ -408,6 +419,7 @@ function Reader({
       {view.source ? (
         <CodeView
           text={view.data.text}
+          filePath={view.file.path}
           markLine={
             view.line ?? (view.section ? findHeadingLine(view.data.text, view.section) : null)
           }
@@ -416,6 +428,25 @@ function Reader({
           searchTerms={view.searchTerms}
           findingNote={findingNote}
         />
+      ) : renderFormat === "table" ? (
+        <TableFileView
+          text={view.data.text}
+          filePath={view.file.path}
+          markLine={view.line}
+          lineNonce={view.lineNonce}
+          focusTarget={view.focusTarget}
+          searchTerms={view.searchTerms}
+          findingNote={findingNote}
+        />
+      ) : renderFormat === "data" ? (
+        <DataFileView
+          text={view.data.text}
+          filePath={view.file.path}
+          format={structuredFormatForPath(view.file.path) ?? "json"}
+          findingNote={findingNote}
+        />
+      ) : renderFormat === "svg" ? (
+        <SvgFileView text={view.data.text} filePath={view.file.path} findingNote={findingNote} />
       ) : (
         <Markdown
           text={view.data.text}

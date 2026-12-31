@@ -1,4 +1,6 @@
 import type { ReactNode, Ref } from "react";
+import { useHighlightedCode } from "../hooks/useHighlightedCode.ts";
+import { CodeTokenBlock } from "./CodeTokens.tsx";
 import { CopyIconButton } from "./CopyButton.tsx";
 import { ScrollBox, type ScrollFadeBg } from "./ScrollBox.tsx";
 
@@ -46,6 +48,8 @@ export function CodeBlock({
   mark?: "true" | "words" | null;
   viewportRef?: Ref<HTMLDivElement>;
 }) {
+  const highlighted = useHighlightedCode(code, language);
+
   return (
     <div className="code-block">
       {language || code !== "" ? (
@@ -70,7 +74,9 @@ export function CodeBlock({
           <pre data-line-mark={mark ?? undefined} aria-current={mark ? "location" : undefined} />
         }
       >
-        <code>{code}</code>
+        <code className={highlighted ? "code-syntax" : undefined}>
+          {highlighted ? <CodeTokenBlock lines={highlighted} /> : code}
+        </code>
       </ScrollBox>
     </div>
   );

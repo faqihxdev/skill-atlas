@@ -68,6 +68,9 @@ importers:
       eslint-plugin-jsdoc:
         specifier: 65.6.3
         version: 65.6.3(eslint@10.17.0(jiti@2.7.0))(typescript@7.0.2)
+      highlight.js:
+        specifier: ^11.13.0
+        version: 11.13.0
       hono:
         specifier: ^5.0.2
         version: 5.0.2
@@ -2226,6 +2229,10 @@ packages:
 
   hast-util-whitespace@3.0.0:
     resolution: {integrity: sha512-88JUN06ipLwsnv+dVn+OIYOvAuvBMy/Qoi6O7mQHxdPXpjy+Cd6xRkWwux7DKO+4sYILtLBRIKgsdpS2gQc7qw==}
+
+  highlight.js@11.13.0:
+    resolution: {integrity: sha512-eyn4tCkC3kKevzvqd8cCxa2q32BRvWj9unB3+4X+2O1JYYuet+bOcKi5eSmnj/T4efffovvinVoYZa0qO/PgQw==}
+    engines: {node: '>=20.0.0'}
 
   hono@5.0.2:
     resolution: {integrity: sha512-vaAqPgcBs82Oe037YZbFX8gzufCZ6iUQWuRRbAdOI1Gw2CWXaJ0Ytdi0BAFyiKfMn6t7HimkOWtpldE9ne547w==}
@@ -4936,6 +4943,8 @@ snapshots:
   hast-util-whitespace@3.0.0:
     dependencies:
       '@types/hast': 3.0.5
+
+  highlight.js@11.13.0: {}
 
   hono@5.0.2: {}
 

@@ -153,11 +153,29 @@
      orange below 3:1. */
   --card-wash: 12%;
   --card-wash-base: var(--color-canvas);
+  /* Syntax highlighting tokens: every hue clears WCAG AA (>= 4.86:1) on #fff, #f6f6f6 and #ececec. */
+  --syn-comment: #666666;
+  --syn-keyword: #8200db;
+  --syn-string: #016630;
+  --syn-number: #973c00;
+  --syn-title: #1447e6;
+  --syn-type: #005f5a;
+  --syn-deletion: #c1271f;
+  --syn-meta: #525252;
   color-scheme: light;
 }
 
 :root {
   color-scheme: dark;
+  /* Syntax highlighting tokens: every hue clears WCAG AA (>= 5.20:1) on #000, #0a0a0a and #1c1c1c. */
+  --syn-comment: #8e8e8e;
+  --syn-keyword: #c27aff;
+  --syn-string: #7bf1a8;
+  --syn-number: #f5b841;
+  --syn-title: #60a5fa;
+  --syn-type: #46ecd5;
+  --syn-deletion: #ff6b63;
+  --syn-meta: #a3a3a3;
   --elev-popover: 0 12px 32px -8px rgb(0 0 0 / 0.6), 0 2px 6px rgb(0 0 0 / 0.4);
   --elev-dialog: 0 24px 64px -12px rgb(0 0 0 / 0.7), 0 4px 12px rgb(0 0 0 / 0.5);
   /* Inline code pills: a faint tint of the code colour, so the text still reads as text. */
@@ -1535,6 +1553,86 @@
   font-size: 0.8125rem;
   white-space: pre;
   overflow-wrap: normal;
+}
+
+/* Syntax highlighting across fenced CodeBlock and Inspector CodeView. */
+.code-syntax .hljs-comment,
+.code-syntax .hljs-quote {
+  color: var(--syn-comment);
+}
+
+.code-syntax .hljs-keyword,
+.code-syntax .hljs-selector-tag,
+.code-syntax .hljs-name,
+.code-syntax .hljs-tag,
+.code-syntax .hljs-section {
+  color: var(--syn-keyword);
+}
+
+.code-syntax .hljs-string,
+.code-syntax .hljs-addition,
+.code-syntax .hljs-template-tag,
+.code-syntax .hljs-regexp {
+  color: var(--syn-string);
+}
+
+.code-syntax .hljs-number,
+.code-syntax .hljs-literal,
+.code-syntax .hljs-variable.constant_,
+.code-syntax .hljs-bullet {
+  color: var(--syn-number);
+}
+
+.code-syntax .hljs-title,
+.code-syntax .hljs-attr,
+.code-syntax .hljs-attribute,
+.code-syntax .hljs-selector-id,
+.code-syntax .hljs-selector-class {
+  color: var(--syn-title);
+}
+
+.code-syntax .hljs-type,
+.code-syntax .hljs-built_in,
+.code-syntax .hljs-symbol,
+.code-syntax .hljs-property,
+.code-syntax .hljs-params,
+.code-syntax .hljs-variable {
+  color: var(--syn-type);
+}
+
+.code-syntax .hljs-deletion {
+  color: var(--syn-deletion);
+}
+
+.code-syntax .hljs-meta,
+.code-syntax .hljs-doctag,
+.code-syntax .hljs-punctuation,
+.code-syntax .hljs-operator {
+  color: var(--syn-meta);
+}
+
+.code-syntax .hljs-subst {
+  color: var(--color-ink);
+}
+
+.code-syntax .hljs-emphasis {
+  font-style: italic;
+}
+
+.code-syntax .hljs-strong {
+  font-weight: 600;
+}
+
+/* Data tables (CSV/TSV) use a compact row-number gutter instead of the 4.5rem markdown flag floor. */
+.prose table.data-table tr:has(> :nth-child(2)) > :is(th, td):first-child {
+  min-width: 2.25rem;
+}
+
+/* Mid-tone neutral checkerboard for Auto SVG previews so both pure black and pure white icons read cleanly. */
+.svg-checker {
+  background-color: #707070;
+  background-image: repeating-conic-gradient(#858585 0% 25%, #707070 0% 50%);
+  background-size: 16px 16px;
 }
 
 .prose blockquote {

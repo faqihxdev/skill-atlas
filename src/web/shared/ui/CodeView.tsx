@@ -1,8 +1,11 @@
 import { Fragment, useCallback, useRef, type ReactNode } from "react";
+import { useHighlightedCode } from "../hooks/useHighlightedCode.ts";
 import { useSearchHighlight } from "../hooks/useSearchHighlight.ts";
 import { matchingInspectorScroll, useUi } from "../state/ui.ts";
+import { languageForPath, normalizeLanguage } from "../utils/codeHighlight.ts";
 import { scrollIntoReadingView } from "../utils/focus.ts";
 import { DUR_SLOW, motionMs } from "../utils/motion.ts";
+import { CodeTokenLine } from "./CodeTokens.tsx";
 
 const MAX_LINES = 4000;
 const EMPTY_TERMS: readonly string[] = [];
@@ -26,6 +29,8 @@ function scrollMarkedLine(element: HTMLDivElement | null, focus: boolean, replay
 
 export function CodeView({
   text,
+  filePath,
+  language,
   markLine,
   lineNonce = 0,
   focusTarget = true,
@@ -33,6 +38,10 @@ export function CodeView({
   findingNote,
 }: {
   text: string;
+  /** Optional file path used to infer the syntax grammar when `language` is omitted. */
+  filePath?: string | undefined;
+  /** Explicit language tag or alias, taking precedence over `filePath`. */
+  language?: string | null | undefined;
   markLine: number | null;
   /** Bumped on each explicit jump so re-opening the same line scrolls and replays arrival cue. */
   lineNonce?: number;
@@ -51,6 +60,8 @@ export function CodeView({
   const gutter = String(lines.length).length;
   const hasSearchTerms = searchTerms.length > 0;
   const hasLineInRange = markLine !== null && markLine >= 1 && markLine <= lines.length;
+  const resolvedLang = normalizeLanguage(language) ?? languageForPath(filePath);
+  const highlighted = useHighlightedCode(lines.join("\n"), resolvedLang);
 
   useSearchHighlight(containerRef, searchTerms, `${markLine ?? ""}:${lineNonce}:${text}`);
 
@@ -71,13 +82,18 @@ export function CodeView({
   );
 
   return (
-    <div ref={containerRef} data-code-view className="font-mono text-[0.78125rem] leading-[1.55]">
+    <div
+      ref={containerRef}
+      data-code-view
+      className={`font-mono text-[0.78125rem] leading-[1.55] ${highlighted ? "code-syntax" : ""}`}
+    >
       {findingNote && !hasLineInRange ? (
         <div className="mb-3 px-2 font-sans">{findingNote}</div>
       ) : null}
       {lines.map((line, index) => {
         const number = index + 1;
         const marked = number === markLine;
+        const tokenLine = highlighted?.[index];
         return (
           // eslint-disable-next-line react/no-array-index-key -- lines are positional and never reorder
           <Fragment key={index}>
@@ -100,7 +116,7 @@ export function CodeView({
                 {number}
               </span>
               <span className="min-w-0 break-words whitespace-pre-wrap">
-                {line === "" ? " " : line}
+                {tokenLine ? <CodeTokenLine nodes={tokenLine} /> : line === "" ? " " : line}
               </span>
             </div>
           </Fragment>
