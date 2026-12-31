@@ -63,6 +63,12 @@ impl Backend {
     fn owns_server(&self) -> bool {
         self.ready.load(Ordering::SeqCst) && !self.attached.load(Ordering::SeqCst)
     }
+
+    /// Applies an HTTP health probe for a live owned sidecar; returns `(running, tray_changed)`.
+    fn sync_owned_health(&self, healthy: bool) -> (bool, bool) {
+        let was_ready = self.ready.swap(healthy, Ordering::SeqCst);
+        (healthy, was_ready != healthy)
+    }
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -189,8 +195,12 @@ fn sync_server_liveness(app: &AppHandle) -> bool {
         }
     }
     if owned_alive {
-        backend.ready.store(true, Ordering::SeqCst);
-        return true;
+        let healthy = server_url(app).is_some_and(|url| sidecar::health_ok(url.as_str()));
+        let (running, changed) = backend.sync_owned_health(healthy);
+        if changed {
+            update_tray_chrome(app);
+        }
+        return running;
     }
     if owned_died {
         backend.ready.store(false, Ordering::SeqCst);
@@ -845,4 +855,36 @@ fn main() {
             RunEvent::Reopen { .. } => focus(app),
             _ => {}
         });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn owned_liveness_reflects_health_and_tray_transitions() {
+        let backend = Backend::default();
+        backend.keep_in_tray.store(true, Ordering::SeqCst);
+
+        // Initial healthy probe marks server ready and requests tray chrome update.
+        assert_eq!(backend.sync_owned_health(true), (true, true));
+        assert!(backend.owns_server());
+        assert!(backend.should_hide_on_close());
+
+        // Repeated healthy probe keeps state with no redundant tray update.
+        assert_eq!(backend.sync_owned_health(true), (true, false));
+
+        // Hung (alive but unresponsive) owned server flips ready off and updates tray chrome.
+        assert_eq!(backend.sync_owned_health(false), (false, true));
+        assert!(!backend.owns_server());
+        assert!(!backend.should_hide_on_close());
+
+        // Subsequent failed polls do not churn tray chrome.
+        assert_eq!(backend.sync_owned_health(false), (false, false));
+
+        // If the server recovers on its own, ownership and readiness return cleanly.
+        assert_eq!(backend.sync_owned_health(true), (true, true));
+        assert!(backend.owns_server());
+        assert!(backend.should_hide_on_close());
+    }
 }
