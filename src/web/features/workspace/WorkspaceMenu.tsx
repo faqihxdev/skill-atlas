@@ -29,6 +29,7 @@ export function WorkspaceMenu({ index }: { index: AtlasIndex }) {
       id: item.id,
       label: item.name,
       detail: item.path,
+      detailPath: true,
       icon: <FolderGit2 size={14} aria-hidden className="shrink-0 text-ink-muted" />,
     })),
   ];
@@ -52,10 +53,24 @@ export function WorkspaceMenu({ index }: { index: AtlasIndex }) {
             aria-label={label}
             data-workspace-menu
             data-wide-control
-            className="pressable inline-flex shrink-0 items-center justify-center gap-1 rounded-md px-[8px] text-[0.8125rem] text-ink-secondary hover:bg-surface-elevated hover:text-ink-primary aria-expanded:bg-surface-elevated aria-expanded:text-ink-primary @max-[640px]/map:px-0"
+            className={`pressable inline-flex shrink-0 items-center justify-center gap-1 rounded-md px-[8px] text-[0.8125rem] hover:bg-surface-elevated hover:text-ink-primary aria-expanded:bg-surface-elevated aria-expanded:text-ink-primary ${
+              current ? "font-medium text-ink-primary" : "text-ink-secondary @max-[640px]/map:px-0"
+            }`}
           >
-            <FolderGit2 size={15} aria-hidden className="shrink-0" />
-            <span className="max-w-[10rem] truncate @max-[640px]/map:hidden">{name}</span>
+            {current ? (
+              <FolderGit2 size={15} aria-hidden className="shrink-0" />
+            ) : (
+              <Globe size={15} aria-hidden className="shrink-0" />
+            )}
+            <span
+              className={
+                current
+                  ? "max-w-[10rem] truncate @max-[640px]/map:max-w-[6.5rem]"
+                  : "max-w-[10rem] truncate @max-[640px]/map:hidden"
+              }
+            >
+              {name}
+            </span>
             <ChevronDown size={12} aria-hidden className="shrink-0 @max-[640px]/map:hidden" />
           </Menu.Trigger>
         </Tip>
