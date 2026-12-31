@@ -225,6 +225,16 @@ describe("findingTarget", () => {
     };
     expect(findingTarget(item)).toBe("a`b`c.md");
   });
+
+  it("keeps spaces in provider paths instead of cutting at the first space", () => {
+    const item = {
+      ...finding("space", "info", "provider:claude"),
+      rule: "claude-only-skill",
+      detail:
+        "~/.claude/skills/my local skill has no counterpart in the shared skills folder. Only Claude Code loads it.",
+    };
+    expect(findingTarget(item)).toBe("~/.claude/skills/my local skill");
+  });
 });
 
 describe("findingLabels", () => {

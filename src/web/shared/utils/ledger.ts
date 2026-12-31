@@ -186,7 +186,11 @@ export function findingTarget(finding: Finding): string | null {
     finding.rule.endsWith("-dangling-link") ||
     finding.rule.endsWith("-only-skill")
   ) {
-    return /^([~/]\S+)/.exec(finding.detail)?.[1] ?? null;
+    return (
+      /^([~/].+?)(?=\s+(?:has no counterpart|is a link whose|is missing|is not a link|does not|could not be read)\b)/.exec(
+        finding.detail,
+      )?.[1] ?? null
+    );
   }
   if (!TARGET_RULES.has(finding.rule)) return null;
   // From the first mark to the last: the path itself can hold a backtick.
